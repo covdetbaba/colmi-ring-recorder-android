@@ -1,0 +1,196 @@
+# Firmware study: from 1 Hz to a chosen rate up to 100 Hz
+
+The stock COLMI Ring 2 firmware sends one accelerometer sample per second, far too slow for
+walking and vibration work. This file records how the firmware was read, what was changed, how
+each image was tested on the ring, and how to rebuild, flash and undo it. All work was done on
+2026-11-25 on one ring (hardware `RT12CR2_V1.0`, stock firmware `RT12CR2_1.00.02_260929`).
+
+> **Warning.** Flashing modified firmware can make a ring unusable, and there is no known wired
+> rescue. Every image here was flashed and tested on one ring only. The patches only change code
+> that runs while the raw sensor stream is on, so a bug there should cause a reset, not a dead
+> boot, but that is not a guarantee. Use at your own risk.
+
+The scripts are in [`../firmware/`](../firmware). The stock firmware file is the vendor's, so it is
+not in this repository, and neither are images built from it. The scripts rebuild every image
+below byte for byte from the stock file (checked 2026-11-25, SHA-256 values below).
+
+## 1. The firmware file
+
+- Source: the QRing app downloads it to the phone:
+  `/sdcard/Android/data/com.app.cq.ring/files/dfu/RT12CR2_1.00.02_260929.bin`.
+  Copy it into `firmware/` (on recent Android, use a file manager or `adb pull` from a PC).
+- 139148 bytes, SHA-256 `100983a2de04475c96f13839493decc9cf247935da792f24dec27c5e188fa0c3`.
+  Every builder checks this hash first and stops on any other file.
+- Not encrypted, not signed: plain ARMv6-M Thumb code for a Realtek RTL8762-family chip, with
+  readable log strings.
+- Layout: 0x50-byte QRing wrapper, 0x400-byte Realtek header, code linked at 0x00826400.
+  File offset = address - 0x826000 + 0x50.
+- Tools: `disasm.py <bin> listing.txt` writes the full disassembly (needs `capstone`),
+  `fn.py` prints one function, `refs.py` finds the code that loads a constant.
+
+### Image checks (same structure as the RT11 rings patched by DevanMetz/colmi-r12-zwift)
+
+| Offset | Field | Stock | Patched image |
+|---|---|---|---|
+| 0x0C | u32 byte sum of file[0x50:] | 0x00C3998E | recomputed |
+| 0x52 | u16 control flags | 0x0981 | 0x0901 (flashable) |
+| 0x56 | u16 CRC-16/ARC of file[0x450:] | 0 | computed |
+| 0xB0 | u32 counter | 0x1041 | must be higher than the image on the ring |
+| 5 places | version text `1.00.02` | | new version, e.g. `1.00.99` |
+
+`package.py` does this packaging. The counter rule: a new image must carry a higher counter than
+the one on the ring. Whether equal or lower counters are refused was not tested.
+
+## 2. Why the stock stream is 1 Hz
+
+- The command dispatcher calls the `A1` handler at 0x00828104 (call site 0x0082C6AC).
+- `A1 04` starts a repeating timer: `movs r2,#0x7d ; lsls r2,r2,#3` = 1000 ms (0x00828298),
+  callback 0x00827E46.
+- Each tick the callback sends `A1 01`, `A1 02`, `A1 03`, `A1 05` once. `A1 03` copies the newest
+  sample from a RAM ring buffer at 0x0020BE00 (82 samples x 6 bytes, write offset at +8, data at +0x0C).
+
+## 3. What the ring measures inside
+
+- Accelerometer: ST LIS2DW12 (WHO_AM_I 0x44) on I2C address 0x19. Register read/write helpers
+  0x00831F48 (`reg, buf, len`) and 0x00831F7C (`reg, val`) take the firmware's I2C mutex.
+- Normal setup: CTRL6 = 0x50 (+-4 g, bandwidth ODR/4), FIFO_CTRL = 0xDF (continuous, 32 deep),
+  CTRL1 = 0x32 = 25 Hz low-power 14-bit. The firmware drains the FIFO into the RAM buffer
+  (function 0x008324F4) about every 800 ms. So 25 samples per second exist inside the ring; the
+  stock stream sends one.
+- Wake/gesture setup: CTRL6 = 0x00 (+-2 g), CTRL1 = 0x62 (200 Hz), WAKE_UP_THS = 0x41 (SLEEP_ON,
+  so the chip drops itself to 12.5 Hz when still). The firmware switches to this whenever it pauses
+  the normal stream: every few seconds while the ring moves, and whenever it is still.
+- The chip supports 1.6 to 1600 Hz.
+
+## 4. Stages
+
+### Stage 0: prove the flashing path (1.00.90)
+
+`python package.py stage0`: code identical to stock; only version text, counter (0x20041), flags,
+CRC and sum change. Flashed from the phone in 12 s (136 chunks), end check passed, the ring came back
+in under 25 s reporting `RT12CR2_1.00.90_260929` and streamed normally at 1 Hz. This proved the OTA
+path on RT12 and gave the first recovery image (stock code).
+
+### Stage A: real 25 Hz (1.00.91), then A2 (1.00.93)
+
+- A (`stage_a.py`): raw-mode timer 1000 -> 200 ms (`movs r2,#0x19`); each tick drains the FIFO (only
+  when the accelerometer flag 0x20BE01 is set, like stock) and sends the newest 8 samples as `A1 13`
+  pairs. 659 samples in 30 s, all different, but 24 of 32 samples were lost each time the firmware
+  let the FIFO fill (pauses of about 1.3 s every few seconds).
+- A2 (`stage_a2.py`): keeps "next unsent offset / 2" in RAM byte 0x00209CE7 (raw-mode state byte 3;
+  stock uses it only as the `A1 07` counter) and sends every new whole pair once as `A1 14`
+  (little-endian). More than 20 pairs at once means stale memory, so only the last 4 pairs go out.
+  It fits in the freed `A1 03` / `A1 05` code. Phone tests: 1506 and 1408 samples, 0 missed, |a|
+  0.999-1.006 g at rest.
+- Found here: wake-mode bursts. While the firmware pauses the stream the FIFO fills with +-2 g /
+  200 Hz samples that come out as one 16-42 sample burst when streaming resumes (|a| reads 2 g at
+  rest, time span about 0.16 s, not 1.3 s). They made segments look like 26-28 Hz. The app drops
+  them (a tick of 8 or more samples after 0.3 s without new samples, or right after such a tick).
+  With that every segment measured 24.8-25.5 Hz.
+- Pauses over 1.28 s overflow the 32-sample chip FIFO. Those samples are lost inside the chip.
+
+### Stage B: 100 Hz (1.00.95, then B2 1.00.97)
+
+`stage_b.py` replaces the whole raw-mode callback body (0x827E4A..0x827F3F, 194 of 246 bytes; the
+literal pool at 0x827F40 is shared with other code and stays untouched; `A1 01/02/05` are no longer
+sent, so there is no PPG in this mode). Each 200 ms tick:
+
+1. Write WAKE_UP_THS (0x34) = 0x01: SLEEP_ON off, the firmware's wake threshold kept.
+2. Read CTRL1. If it is not 0x54, the firmware changed the chip setup: mark this tick foreign
+   (`A1 17`) and write CTRL6 = 0x50, FIFO_CTRL = 0xDF, CTRL1 = 0x54 (100 Hz high-performance,
+   +-4 g, bandwidth 25 Hz). Only then, so the chip's filter is not restarted every tick.
+3. Drain the FIFO, then send every new whole pair (`A1 16`, the A2 state logic, at most 240 bytes
+   = 40 samples per tick).
+4. Load r4-r7 as the stock end-of-tick code expects and jump to it (0x827FC0).
+
+The first version B (1.00.95) lacked step 1: the chip's own SLEEP_ON (set by the firmware's wake
+setup) dropped it to 12.5 Hz whenever the motion was small, while CTRL1 still read 0x54, so the
+stream came in at 1-2 packets per tick. B2 fixed it.
+
+B2 phone tests: 5648 samples in 60.4 s (94 % of 100 Hz), 0 missed, 288 left out at setup changes;
+2860 samples in 30.7 s, 0 missed. Segment rates 99.9-102 Hz. Clean segment starts after the app
+drops 3 settling samples. Peaks to 4.7 g |a| while shaking (+-4 g per axis can clip).
+
+### Stage B3: the app chooses the rate (1.00.99, current)
+
+`stage_b3.py`. The start command becomes `A1 04 <CTRL1 code>` (0x24 = 12.5 Hz, 0x34 = 25 Hz,
+0x44 = 50 Hz, 0x54 = 100 Hz, all high-performance 14-bit, +-4 g, bandwidth ODR/4). Anything else,
+the old `A1 04 00` too, means 100 Hz.
+
+- Hook: the dispatcher's `bl 0x828104` at 0x82C6AC now calls a 16-byte trampoline at 0x827F70
+  (old `A1 03/05` code, unreachable since Stage B). For subtype 4 it stores packet byte 2 in RAM
+  byte 0x209CE6 (unused in raw mode 4), then jumps to the stock `A1` handler unchanged (lr kept,
+  so the handler returns to the dispatcher).
+- Callback as B2, plus: desired CTRL1 = that byte if its low nibble is 4 and it lies in
+  0x24..0x54, else 0x54; compared with CTRL1 each tick (226 of 246 bytes used).
+
+Phone tests (app 1.5, 30 s of data each, `tools/phone_run.py 30 --rate=X`):
+
+| Rate | Samples | Measured | Missed | Left out |
+|---|---|---|---|---|
+| 12.5 Hz | 379 in 30.2 s | 12.505 Hz | 0 | 37 (first ticks after Start) |
+| 25 Hz | 757 in 30.2 s | 24.992 Hz | 0 | 23 (first ticks) |
+| 50 Hz | 1509 in 30.2 s | 49.987 Hz | 0 | 35 (first ticks) |
+| 100 Hz | 2923 in 30.3 s | 99.907 Hz (main 23 s segment) | 0 | 143 (4.7 %) |
+
+In the first three runs the ring lay still and the only samples left out were the first ticks after
+Start, while the stock setup was still in the chip. In the 100 Hz run the ring was moved from about
+4 s on, and the firmware changed the chip setup 3 more times (5 segments), as with B2.
+Plot: [images/example_rates.png](images/example_rates.png).
+
+## 5. All images
+
+| Version | Built by | Counter | Content | SHA-256 |
+|---|---|---|---|---|
+| 1.00.02 | vendor | 0x1041 | stock | `100983a2de04475c96f13839493decc9cf247935da792f24dec27c5e188fa0c3` |
+| 1.00.90 | `package.py stage0` | 0x20041 | stock code | `9b444a6d0613db928bfe22130afdb09021935e463ec57167fcc3f5b747630f87` |
+| 1.00.91 | `stage_a.py` | 0x30041 | Stage A | `927ef4f0eea33399ed4928495d1570d563aa940c157cc90e2be0cdb88cc72e8a` |
+| 1.00.92 | `stage_a.py` | 0x40041 | stock code | `39bb9ffef86bb070ea8847406bb3a9c2cefd1bcc7bb9db3714e0d7f6bd598054` |
+| 1.00.93 | `stage_a2.py` | 0x50041 | Stage A2 | `509bdec8d61f0471a422f9f4cb79b2a97373ae59324edc1e04f9743cf08aeac2` |
+| 1.00.94 | `stage_a2.py` | 0x60041 | stock code | `4d609f29607c4db874aeae3092dd7b08036b38b37c599f90299bcb1a57cbec26` |
+| 1.00.95 | (first `stage_b.py`, superseded) | 0x70041 | Stage B | `501971fa9651ebdea481837475dea5355b2af94d867c4a7ebc3fd89d9306bf4e` |
+| 1.00.96 | (same) | 0x80041 | stock code | `12ba9d0ddc420302b0eccded5fc9cf2d294134880ef3b83425c1a06a6deff6b8` |
+| 1.00.97 | `stage_b.py` | 0x90041 | Stage B2 | `5243f8b9853509c3a2f05bef19d3d0d90ea151f63d8b3bf0da495a20d1a74e3c` |
+| 1.00.98 | `stage_b.py` | 0xA0041 | stock code | `6f74792540b069c57b264abd4471d2b9e834efc1444b2b6d721f61d551b3550a` |
+| **1.00.99** | `stage_b3.py` | 0xB0041 | **Stage B3 (on the ring now)** | `e21e17bac89e0534f11a3ea5c35fa01fe69e03a839b684f50752ca011f7d548a` |
+| **1.01.00** | `stage_b3.py` | 0xC0041 | **stock code: the recovery image now** | `123f95a7ef695d8a1574cf7fc4bcba6014495ffcd54bb3d7458a081eaed4bc4b` |
+
+1.00.95 and 1.00.96 cannot be rebuilt: `stage_b.py` was changed into B2 in place. Each builder also
+writes a recovery image (stock code with the next counter) so the ring can always go back.
+
+## 6. Rebuild and flash
+
+```powershell
+cd firmware
+pip install -r requirements.txt          # capstone, used to print the patched code
+copy <path>\RT12CR2_1.00.02_260929.bin .
+python stage_b3.py                       # writes RT12CR2_1.00.99_stageB3.bin and RT12CR2_1.01.00_recovery.bin
+```
+
+Each builder prints the patched code as disassembly and checks that no byte outside its regions
+changed. To flash, with the phone on USB debugging and the ring near the phone:
+
+```powershell
+.\gradlew assembleDebug                  # the OTA hook is in debug builds only
+python tools\ota_run.py firmware\RT12CR2_1.00.99_stageB3.bin
+```
+
+`ota_run.py` installs the debug app, copies the image into the app's private folder
+(`/data/local/tmp` then `run-as`; the app cannot read `/sdcard/Android/data`), closes QRing, checks
+the ring's hardware string (`RT12CR2_V1.0`) and the image size (139148) and SHA-256 in the app,
+flashes, waits for the reboot and reads the firmware string again. Reinstall the release app
+afterwards if you use it day to day.
+
+To go back to stock code: flash `RT12CR2_1.01.00_recovery.bin` the same way. If QRing ever offers
+a firmware update, accepting it should also put stock firmware back.
+
+## 7. Open points
+
+- Not checked: QRing steps and heart rate after a session on patched firmware. While recording,
+  the patch keeps the chip at the chosen rate; after Stop the chip may stay there until the ring's
+  firmware next changes its setup itself (a few seconds when still).
+- No PPG or SpO2 values while streaming on Stage B images.
+- About 5 % of a 100 Hz stream is left out while the ring moves, where the ring's own firmware
+  briefly changes the chip setup. A further patch could block those changes in raw mode.
+- Not tested on other COLMI models or other RT12 firmware versions. The builders refuse any file
+  other than RT12CR2 1.00.02.

@@ -1,0 +1,1 @@
+capstone>=5.0   # disassembler, used to print and check the patched code (tested with 5.0.7)

@@ -1,0 +1,87 @@
+# Ring Recorder for the COLMI Ring 2
+
+An Android app that records the accelerometer of a COLMI Ring 2 smart ring (hardware RT12) to CSV
+files, built for measuring human motion and vibration while walking. It comes with a firmware
+study that raises the ring's accelerometer stream from 1 sample per second to a rate the app
+chooses: 12.5, 25, 50 or 100 Hz.
+
+| Part | State (2026-11-25) |
+|---|---|
+| Android app | version 1.5, 37 JVM tests, tested on a Samsung Galaxy A26 (Android 16) |
+| Ring firmware | patched `RT12CR2_1.00.99` (Stage B3) on the test ring; stock-code recovery image `1.01.00` |
+| Measured rates | 12.505 / 24.992 / 49.987 / 99.907 Hz for 12.5 / 25 / 50 / 100 Hz, 0 samples missed |
+
+<img src="docs/images/screen_main.png" width="230" alt="Main screen"> <img src="docs/images/screen_rate_choice.png" width="230" alt="Sampling rate in Settings"> <img src="docs/images/example_rates.png" width="430" alt="Two seconds at each rate">
+
+## What it does
+
+- Finds the ring even when QRing has paired it with the phone (a paired ring is kept connected by
+  Android and stops advertising; the app connects to it by address).
+- Waits until the ring is lifted off its charger, starts the stream, restarts it if it stalls,
+  reconnects after a drop and asks you to touch the ring to its charger when the ring goes silent.
+- Records for a set number of seconds of data, or until Stop, with the screen off.
+- Writes `accel.csv` (g, |a|, roll, pitch, raw counts, sample number, buffer slot, arrival time),
+  optional `optical.csv` and `packets.csv`, `info.txt` and `log.txt` to `Documents/Ring_logs/...`.
+- With the patched firmware: every buffered sample arrives, missing samples are counted, samples
+  the ring marks as disturbed are left out, and at Stop the samples get evenly spaced times at the
+  rate measured from the data.
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Install, record, settings, file columns, what to expect from each rate |
+| [docs/PROTOCOL.md](docs/PROTOCOL.md) | The ring's Bluetooth protocol: services, commands, stock and patched packets, rate codes, firmware update frames |
+| [docs/FIRMWARE.md](docs/FIRMWARE.md) | The firmware study: image format, why 1 Hz, the chip setup, Stages 0/A/A2/B/B2/B3, results, image hashes, rebuild, flash and undo |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Toolchain, build, signing, code map, how a recording works, tests, phone test scripts, version history, ideas |
+
+## Build
+
+Needs JDK 17 and the Android SDK (platform 34). The Gradle wrapper fetches Gradle 8.9.
+
+```powershell
+.\gradlew testDebugUnitTest      # 37 JVM tests
+.\gradlew assembleRelease        # app/build/outputs/apk/release/
+```
+
+Release signing reads `keystore.properties` (not in git; see `keystore.properties.example`). Without
+it the release APK is unsigned and the debug APK uses the Android debug key. Every push is built and
+tested by GitHub Actions ([.github/workflows/android.yml](.github/workflows/android.yml)).
+
+## Repository layout
+
+```
+app/                      Android app (Kotlin, no third-party libraries)
+  src/main/java/colmi/recorder/   Protocol, Ble, RingSession, Core, Settings, UI, OTA
+  src/test/java/colmi/recorder/   JVM tests with a simulated ring
+tools/                    phone_run.py, phone_stress.py, ota_run.py (adb test drivers), plot_rates.py
+firmware/                 patch builders (stage_*.py), Thumb assembler, disassembly helpers
+pc/                       colmi_accel.py: the first PC script (bleak, stock firmware)
+third_party/              Edge Impulse ring.py, fixed for the RT12 ring (Clear BSD License)
+docs/                     the documents above and their images
+```
+
+## Firmware warning
+
+Flashing modified firmware can make a ring unusable, and no wired rescue is known. The patches were
+tested on one ring. The vendor's firmware file and images built from it are not in this repository:
+the builders need your own copy of the stock file and rebuild every image byte for byte
+([docs/FIRMWARE.md](docs/FIRMWARE.md)). Each builder also writes a stock-code recovery image.
+
+## Not affiliated
+
+COLMI and QRing are names of their owners. This project is not made, checked or endorsed by them.
+It talks to the ring over its own Bluetooth commands and does not use the vendor's app code.
+
+## Credits
+
+- Packet format and commands: [tahnok/colmi_r02_client](https://github.com/tahnok/colmi_r02_client),
+  [edgeimpulse/example-data-collection-colmi-r02](https://github.com/edgeimpulse/example-data-collection-colmi-r02).
+- Firmware image format and update frames: [DevanMetz/colmi-r12-zwift](https://github.com/DevanMetz/colmi-r12-zwift) (MIT; format read, no code copied).
+- `third_party/edgeimpulse-colmi-r02/ring.py` is Edge Impulse's code under the Clear BSD License,
+  with local changes listed next to it.
+
+## License
+
+No license is granted yet for the code outside `third_party/`; all rights are reserved by the
+repository owner. `third_party/edgeimpulse-colmi-r02/` keeps its own license.
