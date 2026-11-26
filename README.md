@@ -7,8 +7,8 @@ chooses: 12.5, 25, 50 or 100 Hz.
 
 | Part | State (2026-11-26) |
 |---|---|
-| Android app | Modal Ring 1.8, 46 JVM tests, tested on a Samsung Galaxy A26 (Android 16) |
-| Ring firmware | patched `RT12CR2_1.01.03` (Stage C2: rate chosen by the app, advertises again after a lost link) on the test ring; stock-code recovery image `1.01.04` |
+| Android app | Modal Ring 1.8.1, 46 JVM tests, tested on a Samsung Galaxy A26 (Android 16) |
+| Ring firmware | patched `RT12CR2_1.01.09` (Stage E: rate chosen by the app, advertises again after a lost link, 104 ms raw tick) on the test ring; stock-code recovery image `1.01.10` |
 | Measured rates | 12.505 / 24.992 / 49.987 / 99.907 Hz for 12.5 / 25 / 50 / 100 Hz, 0 samples missed |
 
 <img src="docs/images/screen_main.png" width="210" alt="Ready to record"> <img src="docs/images/screen_recording.png" width="210" alt="Recording with the live signal"> <img src="docs/images/screen_settings.png" width="210" alt="Settings">

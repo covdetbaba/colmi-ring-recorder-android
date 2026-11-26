@@ -138,7 +138,7 @@ Start, while the stock setup was still in the chip. In the 100 Hz run the ring w
 4 s on, and the firmware changed the chip setup 3 more times (5 segments), as with B2.
 Plot: [images/example_rates.png](images/example_rates.png).
 
-### Stage C: always advertise after a lost link (C2 1.01.03, current)
+### Stage C: always advertise after a lost link (C2 1.01.03)
 
 `stage_c.py`, on top of B3. Patch points found on 2026-11-26 from the disassembly.
 
@@ -146,7 +146,7 @@ Plot: [images/example_rates.png](images/example_rates.png).
   disconnect only when byte 0x209CE4 is 0 (`cmp r0,#0 ; bne` at 0x82CBEA). `A1 04` sets that byte;
   `A1 02` (the app's old stop) clears 0x209CE5 but not 0x209CE4; only `A1 05` or the charger handler
   clear it. So after any recording, a later lost link left the ring silent until the charger.
-- **C2 (1.01.03, on the ring now):** the `bne` at 0x82CBEC becomes a `nop`. The ring advertises
+- **C2 (1.01.03):** the `bne` at 0x82CBEC becomes a `nop`. The ring advertises
   after every disconnect. App 1.8 also sends `A1 05` after `A1 02` at Stop, which fixes the same
   thing on older firmware.
 - **C (1.01.01, tried, not kept):** C2 plus guards that skip the firmware's accelerometer state
@@ -164,6 +164,22 @@ Phone tests (app 1.8, firmware 1.01.03, 100 Hz, ring worn):
   came back **without the charger**: the app reconnected 52 s after Bluetooth was back. Before, the
   ring stayed silent until it touched its charger. The app now waits 90 s (not 20 s) before asking
   for the charger with this firmware.
+
+### Stage D and E: the 100 Hz losses (1.01.05 tried; E 1.01.09, current)
+
+- **D (1.01.05, `stage_d.py`, tried, not kept):** C2 plus a filter in front of the register-write
+  helper 0x831F7C: while raw mode 4 is on, writes to CTRL1/CTRL6/FIFO_CTRL/WAKE_UP_THS that do not
+  come from the raw-mode callback are dropped (the filter checks the helper's saved return address).
+  60 s at 100 Hz, ring moved: 5693 samples, 10 missed, 53 left out: setup changes still happened, so
+  the firmware also writes the chip another way (a multi-byte write helper sits at 0x831FAE). Not kept.
+- **What the losses are.** With the ring moving, 80-94 samples per second reached the app on
+  C/C2/D, with no sample-number gaps: samples are lost inside the chip's 32-sample FIFO (0.32 s at
+  100 Hz) when the 200 ms raw tick is late. The firmware's own motion work delays it.
+- **E (1.01.09, on the ring now, `stage_c.py adv-only --tick100`):** C2 with the raw tick at 104 ms
+  instead of 200 ms (one byte at 0x82829A: `movs r2,#0x0D`), so the FIFO has twice the margin.
+  30 s at 100 Hz, ring moved: 2837 samples, 0 missed, 99 left out, 95 samples per second produced.
+  Better than C2 under similar motion (80-94), not yet the full 100.
+- C2's code was also flashed as 1.01.07 (`--as-1.01.07`) to go back from D.
 
 ## 5. All images
 
@@ -183,8 +199,14 @@ Phone tests (app 1.8, firmware 1.01.03, 100 Hz, ring worn):
 | 1.01.00 | `stage_b3.py` | 0xC0041 | stock code | `123f95a7ef695d8a1574cf7fc4bcba6014495ffcd54bb3d7458a081eaed4bc4b` |
 | 1.01.01 | `stage_c.py` | 0xD0041 | Stage C (tried, lost samples) | `0374e4e5b51f362c1a8c0d1ad621e28dc4c168b59595885149ba5be348b32065` |
 | 1.01.02 | `stage_c.py` | 0xE0041 | stock code | `e0b710805e033d13da60ca1fcf7872ccbb65788bc5b305f4d1535106cf489894` |
-| **1.01.03** | `stage_c.py adv-only` | 0xF0041 | **Stage C2 (on the ring now)** | `482daef1d902cdec3899871d2e46951a2ed22272995e7804ec44aa108c4bc1c6` |
-| **1.01.04** | `stage_c.py adv-only` | 0x100041 | **stock code: the recovery image now** | `3bfe3a3e7198a2763d0cfce3355ef5ae959bff140d9994921cefebfabfbb4b07` |
+| 1.01.03 | `stage_c.py adv-only` | 0xF0041 | Stage C2 | `482daef1d902cdec3899871d2e46951a2ed22272995e7804ec44aa108c4bc1c6` |
+| 1.01.04 | `stage_c.py adv-only` | 0x100041 | stock code | `3bfe3a3e7198a2763d0cfce3355ef5ae959bff140d9994921cefebfabfbb4b07` |
+| 1.01.05 | `stage_d.py` | 0x110041 | Stage D (tried, not kept) | `6cb7576a65c5b4e8a19648a992f1c4e683659d32f9e2c118b432435e81233844` |
+| 1.01.06 | `stage_d.py` | 0x120041 | stock code | `a7568bcafabc105dc0f47f4ac93dc40daf8210069296ee7020e5bd7eb62c3550` |
+| 1.01.07 | `stage_c.py adv-only --as-1.01.07` | 0x130041 | Stage C2 code (back from D) | `46805688545c8d99fdb946d996e73b0cd8ef5a9c919eaceca16fb633665c0370` |
+| 1.01.08 | `stage_c.py adv-only --as-1.01.07` | 0x140041 | stock code | `77b5fd634c2c635e9f1f4a071b10003b137a95bf65ddf19b7523b4dd039afe99` |
+| **1.01.09** | `stage_c.py adv-only --tick100` | 0x150041 | **Stage E (on the ring now)** | `91984222d8f28098e235c89aa9a8f1da4cb0cdeb297fd4d2a467efa8952d0dbe` |
+| **1.01.10** | `stage_c.py adv-only --tick100` | 0x160041 | **stock code: the recovery image now** | `cdc3d3a3dc7f258fdeae7b1578363bded4408ef058e17e6ee1acb6e01fabe74d` |
 
 1.00.95 and 1.00.96 cannot be rebuilt: `stage_b.py` was changed into B2 in place. Each builder also
 writes a recovery image (stock code with the next counter) so the ring can always go back.
@@ -223,7 +245,8 @@ a firmware update, accepting it should also put stock firmware back.
 - No PPG or SpO2 values while streaming on Stage B images.
 - About 5 % of a 100 Hz stream is left out while the ring moves, where the ring's own firmware
   briefly changes the chip setup. Blocking the state machine (Stage C) lost more samples in the
-  chip's FIFO; a finer patch must keep its FIFO handling and block only the register writes
-  (0x832B54 wake setup, 0x832CE0 power down).
+  chip's FIFO; Stage D (filtering the single-register writes) did not stop the setup
+  changes either. Stage E halves the raw tick; samples are still lost in the chip FIFO while the ring
+  moves (about 5 %). Ideas: a FIFO watermark interrupt that drains at once, or also filtering 0x831FAE.
 - Not tested on other COLMI models or other RT12 firmware versions. The builders refuse any file
   other than RT12CR2 1.00.02.

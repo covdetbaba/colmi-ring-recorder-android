@@ -72,7 +72,7 @@ if not ADV_ONLY:
 put(0x82CBEC, h(0xBF00), bytes.fromhex("04d1"))
 
 changed = [i for i in range(0x450, len(b)) if b[i] != B3["b"][i]]
-allowed = (set(range(off(G), off(0x827FB0))) | set(range(off(0x82CBEC), off(0x82CBEE)))
+allowed = (set(range(off(G), off(0x827FB0))) | set(range(off(0x82CBEC), off(0x82CBEE))) | {off(B3["TIMER_INSN"])}
            | {k for c in (0x8332C2, 0x82BF8E, 0x82D2C4, 0x8336EA) for k in range(off(c), off(c) + 4)})
 assert all(i in allowed for i in changed), [hex(i) for i in changed if i not in allowed]
 
@@ -80,7 +80,17 @@ md = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_MCLASS)
 for a0, n in ((G, 28), (0x8332C2, 4), (0x82BF8E, 4), (0x82D2C4, 4), (0x8336EA, 4), (0x82CBE6, 12)):
     for i in md.disasm(bytes(b[off(a0):off(a0) + n]), a0):
         print(f"   {i.address:08x}: {i.bytes.hex():<9} {i.mnemonic} {i.op_str}")
-if ADV_ONLY:
+TICK100 = "--tick100" in sys.argv          #Stage E: raw tick 200 -> 104 ms, twice the margin before the 32-sample FIFO overflows
+if TICK100:
+    t_at = off(B3["TIMER_INSN"])
+    assert b[t_at] == 0x19 and b[t_at + 1] == 0x22, bytes(b[t_at:t_at + 2]).hex()   #movs r2,#0x19 (x8 = 200 ms)
+    b[t_at] = 0x0D                                                                   #movs r2,#0x0D (x8 = 104 ms)
+if ADV_ONLY and TICK100:
+    names = (("RT12CR2_1.01.09_stageE.bin", b"1.01.09", 0x150041), ("RT12CR2_1.01.10_recovery.bin", b"1.01.10", 0x160041))
+elif ADV_ONLY and "--as-1.01.07" in sys.argv:
+    #the same C2 code with a counter above Stage D's (1.01.05/06), to go back from D
+    names = (("RT12CR2_1.01.07_stageC2.bin", b"1.01.07", 0x130041), ("RT12CR2_1.01.08_recovery.bin", b"1.01.08", 0x140041))
+elif ADV_ONLY:
     names = (("RT12CR2_1.01.03_stageC2.bin", b"1.01.03", 0xF0041), ("RT12CR2_1.01.04_recovery.bin", b"1.01.04", 0x100041))
 else:
     names = (("RT12CR2_1.01.01_stageC.bin", b"1.01.01", 0xD0041), ("RT12CR2_1.01.02_recovery.bin", b"1.01.02", 0xE0041))

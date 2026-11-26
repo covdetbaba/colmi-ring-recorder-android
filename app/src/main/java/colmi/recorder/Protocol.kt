@@ -38,9 +38,9 @@ object Protocol {
     fun rawOn(rateHz: Double): ByteArray = packet(CMD_RAW, 0x04, RATE_CODES[rateHz] ?: 0x54)
     /** Firmware that takes the rate from the start command. */
     /** Patched firmware that obeys the rate byte of A1 04: Stage B3 (1.00.99) and Stage C (1.01.01). */
-    fun rateSelectable(fw: String?) = fw != null && (fw.contains("_1.00.99_") || fw.contains("_1.01.01_") || fw.contains("_1.01.03_"))
+    fun rateSelectable(fw: String?) = fw != null && (fw.contains("_1.00.99_") || readvertises(fw))
     /** Stage C/C2 firmware advertises again after any lost link, so the ring comes back without its charger. */
-    fun readvertises(fw: String?) = fw != null && (fw.contains("_1.01.01_") || fw.contains("_1.01.03_"))
+    fun readvertises(fw: String?) = fw != null && listOf("_1.01.01_", "_1.01.03_", "_1.01.05_", "_1.01.07_", "_1.01.09_").any { fw.contains(it) }
     /** How long to wait before asking for the charger: the ring reconnects by itself within about a minute. */
     fun silentAlertMs(fw: String?, setting: Long) = if (readvertises(fw)) maxOf(setting, 90_000L) else setting
     val RAW_OFF = packet(CMD_RAW, 0x02)
