@@ -20,6 +20,8 @@ class Relay private constructor() : RingTransport {
     override fun readText(service: UUID, characteristic: UUID) = link().readText(service, characteristic)
     override fun rssi() = inner?.rssi()
     override fun fastLink(on: Boolean) { inner?.fastLink(on) }
+    override val intervalMs get() = inner?.intervalMs
+    override val slowEvents get() = inner?.slowEvents ?: 0
     override fun close() { inner?.close() }
 
     /** From now on packets and a drop go to these handlers. */
@@ -170,8 +172,69 @@ class RingKeeper(
     private fun onDown() { synchronized(sleeper) { sleeper.notifyAll() } }
 
     private fun onPacket(p: ByteArray, t: Long) {
+        val w = waitPrefix
+        if (w != null && p.size >= w.size && (w.indices).all { p[it] == w[it] }) {
+            synchronized(replyLock) { waitReply = p; waitPrefix = null; replyLock.notifyAll() }
+        }
         val r = Protocol.parse(p, Protocol.Layout.R02)
         if (r is Protocol.Reply.Battery) { battery = r.percent; charging = r.charging; batteryAt = System.nanoTime() }
+        else if (System.currentTimeMillis() < echoUntil) events.info("${ref.name} replied ${Protocol.hex(p)}")
+    }
+
+    @Volatile private var waitPrefix: ByteArray? = null
+    @Volatile private var waitReply: ByteArray? = null
+    private val replyLock = Object()
+
+    /** Send [p] and wait for the first reply starting with [prefix]; null on no answer. */
+    private fun ask(l: RingTransport, p: ByteArray, prefix: ByteArray, ms: Long = 1500): ByteArray? {
+        synchronized(replyLock) { waitReply = null; waitPrefix = prefix }
+        try { l.write(p) } catch (e: LinkLostException) { waitPrefix = null; return null }
+        val until = System.currentTimeMillis() + ms
+        synchronized(replyLock) {
+            while (waitReply == null && System.currentTimeMillis() < until) replyLock.wait(50)
+            waitPrefix = null
+            return waitReply
+        }
+    }
+
+    /** Heart-rate log setting (interval, extra byte) to put back after a recording; restored when connected. */
+    @Volatile var hrRestore: ByteArray? = null
+
+    /**
+     * Pause the ring's automatic heart-rate log for a recording. Its measurements (every 30 min by
+     * default, 15-30 s each) share the ring's processor and sensor bus with the stream: at 100 Hz they cost
+     * samples. Also stops a real-time measurement still running. Returns the setting to restore later, or
+     * null when the log was off or the ring did not answer.
+     */
+    fun pauseHeartRateLog(): ByteArray? {
+        val l = link ?: return null
+        try { l.write(Protocol.packet(0x6A, 0x01, 0x00)) } catch (e: LinkLostException) { return null }   //real-time HR stop
+        val r = ask(l, Protocol.packet(0x16, 0x01), byteArrayOf(0x16, 0x01)) ?: return null
+        if (r[2].toInt() != 1) return null                                   //1 = on, 2 = off
+        val iv = r[3].toInt() and 0xFF
+        val extra = r[4].toInt() and 0xFF
+        ask(l, Protocol.packet(0x16, 0x02, 0x02, iv, extra), byteArrayOf(0x16, 0x02)) ?: return null
+        events.info("${ref.name}: heart-rate log paused for the recording (it measures every $iv min).")
+        return byteArrayOf(r[3], r[4])
+    }
+
+    private fun restoreHeartRateLog(l: RingTransport) {
+        val s = hrRestore ?: return
+        val ok = ask(l, Protocol.packet(0x16, 0x02, 0x01, s[0].toInt() and 0xFF, s[1].toInt() and 0xFF), byteArrayOf(0x16, 0x02)) != null
+        if (ok) {
+            hrRestore = null
+            events.info("${ref.name}: heart-rate log back on (every ${s[0].toInt() and 0xFF} min).")
+            events.keeperChanged(this)
+        }
+    }
+
+    @Volatile private var echoUntil = 0L
+
+    /** Send one command on the held link and log the ring's replies for 3 s (debug and settings). */
+    fun send(packet: ByteArray): Boolean {
+        val l = link ?: return false
+        echoUntil = System.currentTimeMillis() + 3000
+        return try { l.write(packet); true } catch (e: LinkLostException) { false }
     }
 
     private fun askBattery(l: Relay): Boolean {
@@ -245,6 +308,7 @@ class RingKeeper(
                     a
                 } catch (e: LinkLostException) { nap(500); continue }   //a refused write with the link still up: not in a tight loop
                 if (quit) break
+                if (hrRestore != null) restoreHeartRateLog(l)
                 val next = if (charging == true) State.ON_CHARGER else State.READY
                 if (announce && answered) {
                     announce = false

@@ -252,6 +252,10 @@ class RingSession(
     @Volatile var hardware: String? = null; private set
     @Volatile var layout = Protocol.Layout.R02; private set
     @Volatile var rssi: Int? = null; private set
+    /** Bluetooth connection interval while recording (ms), the slowest seen, and how often it had to be sped up again. */
+    @Volatile var linkIntervalMs: Double? = null; private set
+    @Volatile var maxIntervalMs = 0.0; private set
+    @Volatile var slowLinkEvents = 0; private set
     @Volatile var link = 0; private set
     @Volatile var drops = 0; private set
     @Volatile var refusals = 0; private set
@@ -300,6 +304,12 @@ class RingSession(
         }
 
     fun start() { worker = thread(name = "ring-${ref.name}") { run() } }
+
+    /** Send one command during the recording (debug); false when not connected. */
+    fun send(packet: ByteArray): Boolean {
+        val t = transport ?: return false
+        return try { t.write(packet); true } catch (e: LinkLostException) { false }
+    }
 
     fun requestStop() {
         stopRequested = true
@@ -460,6 +470,8 @@ class RingSession(
             }
             if (now - lastRssi > timing.rssiEveryMs * 1_000_000L) {
                 rssi = t.rssi() ?: rssi
+                t.intervalMs?.let { linkIntervalMs = it; if (it > maxIntervalMs) maxIntervalMs = it }
+                slowLinkEvents = maxOf(slowLinkEvents, t.slowEvents)
                 lastRssi = now
                 events.ringChanged(this)
             }
@@ -593,6 +605,6 @@ class RingSession(
             ref.name, samples, span, dataSeconds, if (span > 0) (samples - 1) / span else 0.0,
             if (batchStream) String.format(Locale.US, ", %d missed, %d left out (%s), measured rate %.2f Hz",
                 missed, wakeDropped, if (selfMarking) "chip setup changes" else "wake mode", odrHz) else "",
-            link, drops, firmware)
+            link, drops, firmware) + (linkIntervalMs?.let { String.format(Locale.US, ", link interval %.1f ms (slowest %.1f, sped up %d times)", it, maxIntervalMs, slowLinkEvents) } ?: "")
     }
 }

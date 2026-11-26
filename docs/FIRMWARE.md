@@ -165,7 +165,7 @@ Phone tests (app 1.8, firmware 1.01.03, 100 Hz, ring worn):
   ring stayed silent until it touched its charger. The app now waits 90 s (not 20 s) before asking
   for the charger with this firmware.
 
-### Stage D and E: the 100 Hz losses (1.01.05 tried; E 1.01.09, current)
+### Stage D and E: the 100 Hz losses (1.01.05 tried; E 1.01.09)
 
 - **D (1.01.05, `stage_d.py`, tried, not kept):** C2 plus a filter in front of the register-write
   helper 0x831F7C: while raw mode 4 is on, writes to CTRL1/CTRL6/FIFO_CTRL/WAKE_UP_THS that do not
@@ -175,11 +175,43 @@ Phone tests (app 1.8, firmware 1.01.03, 100 Hz, ring worn):
 - **What the losses are.** With the ring moving, 80-94 samples per second reached the app on
   C/C2/D, with no sample-number gaps: samples are lost inside the chip's 32-sample FIFO (0.32 s at
   100 Hz) when the 200 ms raw tick is late. The firmware's own motion work delays it.
-- **E (1.01.09, on the ring now, `stage_c.py adv-only --tick100`):** C2 with the raw tick at 104 ms
+- **E (1.01.09, `stage_c.py adv-only --tick100`):** C2 with the raw tick at 104 ms
   instead of 200 ms (one byte at 0x82829A: `movs r2,#0x0D`), so the FIFO has twice the margin.
   30 s at 100 Hz, ring moved: 2837 samples, 0 missed, 99 left out, 95 samples per second produced.
   Better than C2 under similar motion (80-94), not yet the full 100.
 - C2's code was also flashed as 1.01.07 (`--as-1.01.07`) to go back from D.
+
+### Stage F and G: lossless 100 Hz (G 1.01.13, current)
+
+Where the 100 Hz samples went, found from per-tick arrival analysis (`rx_t_s`, `seq`) and three probes:
+
+1. **A slow link.** Shortly after Record the ring itself asks for a 120 ms connection interval with
+   slave latency 4 (seen through Android's connection-update callback). That carries about 33
+   samples per second. App 1.9 asks for the fast interval again at once (15 ms within about 4 s).
+2. **The ring's own heart-rate measurements** (QRing's heart-rate log, every 30 min here, and any
+   real-time measurement): starting one during a recording dropped delivery to 75-93 samples per
+   second. App 1.9 pauses the log at Record (`16 02 02 <interval> <x>`), stops a running measurement
+   (`6A 01 00`) and puts the log back at Stop (`16 02 01 ...`), also after an app kill.
+3. **The ring's notification queue threw data away.** `SEND` (0x82DE44) queues 16-byte packets in a
+   128-entry ring (2.5 s at 100 Hz) and the sender (0x82DE78) retries a failed send 20 ms later; but
+   after 20 failures (about 0.4 s of a busy link, for example while the phone pages another
+   Bluetooth device) it set read = write and dropped the whole queue. Dropping 256 samples looks like
+   "10 missed" in the app (256 mod 82 buffer slots), which is why that number kept coming back.
+
+- **F (1.01.11, `stage_c.py --tick100`):** C (no chip-setup changes while streaming) + C2 + E. Stage C
+  had looked worse only because of cause 1; with the app fix, 40 s: 3974 samples, 0 missed, 0 left
+  out, one segment at 99.974 Hz. 2 min with motion still lost samples to causes 2 and 3.
+- **G (1.01.13, on the ring now, `stage_c.py --tick100 --keep-queue`):** F + the sender keeps its
+  queue (`ldrh r0,[r5,#2] ; strh r0,[r5]` at 0x82DEA8 become two `nop`s) and retries until the link
+  is free again.
+- **G test (app 1.9, 4 min at 100 Hz, ring moved, phone paging its watch during the run):** 23977
+  samples, **0 missed, one unbroken segment from 1.3 s to 241.6 s at 99.791 Hz, no gap over 11 ms**.
+  The 59 left-out samples are all in the first 1.3 s (the chip still had the ring's own setup when
+  Record was pressed). 99.79 Hz is the chip's own clock against the phone's (0.2 % slow); every
+  sample it produced is in the file, evenly timed.
+
+Limits: the queue holds 2.5 s, so a link blocked for longer still loses data (the app then shows a
+segment break). While streaming, the ring does no step counting, gestures or heart-rate logging.
 
 ## 5. All images
 
@@ -205,8 +237,12 @@ Phone tests (app 1.8, firmware 1.01.03, 100 Hz, ring worn):
 | 1.01.06 | `stage_d.py` | 0x120041 | stock code | `a7568bcafabc105dc0f47f4ac93dc40daf8210069296ee7020e5bd7eb62c3550` |
 | 1.01.07 | `stage_c.py adv-only --as-1.01.07` | 0x130041 | Stage C2 code (back from D) | `46805688545c8d99fdb946d996e73b0cd8ef5a9c919eaceca16fb633665c0370` |
 | 1.01.08 | `stage_c.py adv-only --as-1.01.07` | 0x140041 | stock code | `77b5fd634c2c635e9f1f4a071b10003b137a95bf65ddf19b7523b4dd039afe99` |
-| **1.01.09** | `stage_c.py adv-only --tick100` | 0x150041 | **Stage E (on the ring now)** | `91984222d8f28098e235c89aa9a8f1da4cb0cdeb297fd4d2a467efa8952d0dbe` |
-| **1.01.10** | `stage_c.py adv-only --tick100` | 0x160041 | **stock code: the recovery image now** | `cdc3d3a3dc7f258fdeae7b1578363bded4408ef058e17e6ee1acb6e01fabe74d` |
+| 1.01.09 | `stage_c.py adv-only --tick100` | 0x150041 | Stage E | `91984222d8f28098e235c89aa9a8f1da4cb0cdeb297fd4d2a467efa8952d0dbe` |
+| 1.01.10 | `stage_c.py adv-only --tick100` | 0x160041 | stock code | `cdc3d3a3dc7f258fdeae7b1578363bded4408ef058e17e6ee1acb6e01fabe74d` |
+| 1.01.11 | `stage_c.py --tick100` | 0x170041 | Stage F | `0bf4f01ab7316e4ceb6201d70f8c7f99ad99a2a416d1215be18d7c58054675e2` |
+| 1.01.12 | `stage_c.py --tick100` | 0x180041 | stock code | `38c002e692eb9f049a59ba5f17d6eae9ce923282a77a398eb603950cc3ce62a0` |
+| **1.01.13** | `stage_c.py --tick100 --keep-queue` | 0x190041 | **Stage G, lossless 100 Hz (on the ring now)** | `3ec5d0d719db16da206d18066ded0482a8c575e31e50ab0d7ad80d1226b5e89f` |
+| **1.01.14** | `stage_c.py --tick100 --keep-queue` | 0x1A0041 | **stock code: the recovery image now** | `4b8471348b2551126a16387238741d805101340c0c6adf6da8e1788b9af8a092` |
 
 1.00.95 and 1.00.96 cannot be rebuilt: `stage_b.py` was changed into B2 in place. Each builder also
 writes a recovery image (stock code with the next counter) so the ring can always go back.
@@ -243,10 +279,7 @@ a firmware update, accepting it should also put stock firmware back.
   the patch keeps the chip at the chosen rate; after Stop the chip may stay there until the ring's
   firmware next changes its setup itself (a few seconds when still).
 - No PPG or SpO2 values while streaming on Stage B images.
-- About 5 % of a 100 Hz stream is left out while the ring moves, where the ring's own firmware
-  briefly changes the chip setup. Blocking the state machine (Stage C) lost more samples in the
-  chip's FIFO; Stage D (filtering the single-register writes) did not stop the setup
-  changes either. Stage E halves the raw tick; samples are still lost in the chip FIFO while the ring
-  moves (about 5 %). Ideas: a FIFO watermark interrupt that drains at once, or also filtering 0x831FAE.
+- Solved in Stage G with app 1.9 (see above): lossless 100 Hz. Left: the first ~1.3 s after Record
+  (the chip still has the ring's own setup), and a link blocked for more than 2.5 s.
 - Not tested on other COLMI models or other RT12 firmware versions. The builders refuse any file
   other than RT12CR2 1.00.02.

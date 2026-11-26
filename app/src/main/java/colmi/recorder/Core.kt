@@ -75,7 +75,13 @@ object Core : SessionEvents, KeeperEvents {
     //------------------------------------------------------------------ KeeperEvents
     private var lastIdleNote = ""
 
+    private val pendingHr = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** Rings whose heart-rate log the current/last recording paused. */
+    val hrPaused = java.util.Collections.synchronizedSet(HashSet<String>())
+    private fun hrPrefs() = appCtx?.getSharedPreferences("hr_restore", Context.MODE_PRIVATE)
+
     override fun keeperChanged(k: RingKeeper) {
+        if (k.hrRestore == null && pendingHr.remove(k.ref.address)) hrPrefs()?.edit()?.remove(k.ref.address)?.apply()
         listener?.keeperChanged(k)
         if (recording || saving) return
         val note = keepers.joinToString("   ") { "${it.ref.name}: ${it.describe(signal = false)}" }
@@ -127,6 +133,8 @@ object Core : SessionEvents, KeeperEvents {
         RecordingService.start(ctx)
         for (r in fresh) {
             val k = RingKeeper(r, f, this, connectLock, timing)
+            //a heart-rate log paused by a recording that never reached Stop (app killed) is put back now
+            hrPrefs()?.getString(r.address, null)?.let { k.hrRestore = Protocol.unhex(it); pendingHr.add(r.address) }
             keepers.add(k)
             k.start()
         }
@@ -183,10 +191,20 @@ object Core : SessionEvents, KeeperEvents {
         startWallMs = System.currentTimeMillis()
         val dir = File(ctx.filesDir, "active/$sessionName")
         recording = true
+        hrPaused.clear()
         for (r in rings) {
             val keeper = keepers.first { it.ref.address == r.address }
+            //the ring's own heart-rate measurements cost samples at 100 Hz: pause its log until Stop
+            val hr = if (settings.pauseHr) keeper.pauseHeartRateLog() else null
             val files = RingFiles(File(dir, folderName(r)), t0, startWallMs, settings.saveOptical, settings.savePackets)
-            sessions.add(RingSession(r, HandoverFactory(base, keeper.handOver()), files, this, connectLock,
+            val held = keeper.handOver()
+            if (hr != null) {
+                keeper.hrRestore = hr                      //put back by the keeper once it holds the ring again
+                hrPaused.add(r.address)
+                pendingHr.add(r.address)
+                hrPrefs()?.edit()?.putString(r.address, Protocol.hex(hr))?.apply()   //survives an app kill
+            }
+            sessions.add(RingSession(r, HandoverFactory(base, held), files, this, connectLock,
                 SystemClock::elapsedRealtimeNanos, timing, settings.layoutOverride(), settings.countsPerG.takeIf { it > 0 },
                 settings.rateHz, keepLink = { t -> keeper.start(t as? Relay) }))
         }
@@ -277,6 +295,7 @@ object Core : SessionEvents, KeeperEvents {
         appendLine("session start: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US).format(Date(startWallMs))}")
         appendLine("result: ${s.summary()}")
         appendLine("battery at last reply: ${s.battery} %")
+        if (s.ref.address in hrPaused) appendLine("ring heart-rate log: paused during this recording (its measurements cost samples), put back at Stop")
         appendLine()
         appendLine("stream: " + if (s.batchStream) String.format(Locale.US,
                 "every buffered sample (patched firmware), nominal %s Hz, %d missed, %d samples left out (%s)",

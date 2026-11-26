@@ -11,6 +11,7 @@ class RingSettings {
     var saveOptical = true              //optical.csv (raw PPG / SpO2)
     var savePackets = true              //packets.csv (every notification as hex)
     var alerts = true                   //beep + vibrate for "lift it" and "touch it to the charger"
+    var pauseHr = true                  //pause the ring's own heart-rate log while recording (lossless 100 Hz)
     var watchdogS = 4.0                 //no data this long: send the start command again
     var silentAlertS = 20.0             //unreachable this long: ask for the charger
     var layout = "auto"                 //accelerometer packing: auto | int16 | r02
@@ -53,6 +54,7 @@ class RingSettings {
             s.saveOptical = p.getBoolean("optical", s.saveOptical)
             s.savePackets = p.getBoolean("packets", s.savePackets)
             s.alerts = p.getBoolean("alerts", s.alerts)
+            s.pauseHr = p.getBoolean("pause_hr", s.pauseHr)
             s.watchdogS = p.getString("watchdog", null)?.toDoubleOrNull() ?: s.watchdogS
             s.silentAlertS = p.getString("silent", null)?.toDoubleOrNull() ?: s.silentAlertS
             s.layout = p.getString("layout", s.layout) ?: s.layout
@@ -68,6 +70,7 @@ class RingSettings {
                 .putBoolean("optical", s.saveOptical)
                 .putBoolean("packets", s.savePackets)
                 .putBoolean("alerts", s.alerts)
+                .putBoolean("pause_hr", s.pauseHr)
                 .putString("watchdog", s.watchdogS.toString())
                 .putString("silent", s.silentAlertS.toString())
                 .putString("layout", s.layout)

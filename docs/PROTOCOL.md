@@ -32,6 +32,13 @@ notifications are on, `CONNECTION_PRIORITY_HIGH` (needed for the 100 Hz stream).
   at the low-power connection interval: a ring that never loses its link never goes silent.
 - Unpaired, the ring advertised only while on its charger, about every 6 s, at -93 to -97 dBm on a PC.
 
+## Link speed
+
+Shortly after the raw stream starts, the ring asks the phone for a 120 ms connection interval with
+slave latency 4. That carries about 33 samples per second. Modal Ring 1.9 asks for the fast interval
+(Android's high priority, 15 ms on the test phone) again whenever Android reports a slower one while
+recording.
+
 ## Command packets
 
 Every packet in both directions is 16 bytes: `[command, 14 data bytes, checksum]`.
@@ -42,6 +49,11 @@ Every packet in both directions is 16 bytes: `[command, 14 data bytes, checksum]
 | Battery | `03` | `03 <percent> <charging 0/1>` |
 | Raw sensor stream on | `A1 04` (stock) or `A1 04 <rate code>` (patched 1.00.99) | stream below, or `A1 FF` |
 | Raw sensor stream off | `A1 02` | none |
+| Raw mode full stop | `A1 05` | none; also clears the firmware's "raw mode on" byte (app 1.8 sends it after `A1 02`) |
+| Heart-rate log, read | `16 01` | `16 01 <1 on / 2 off> <interval min> <x>` (test ring: `16 01 01 1e 05`, every 30 min) |
+| Heart-rate log, write | `16 02 <1 on / 2 off> <interval min> <x>` | `16 02 <state>` |
+| Real-time heart rate start / stop | `69 01 01` / `6A 01 00` | heart-rate readings / `6A 01` |
+| SpO2, stress, HRV log, read | `2C 01`, `36 01`, `38 01` | test ring: all off |
 
 `A1 FF` means refused. The ring refuses the raw stream while it is charging, so the app sends
 `A1 04` only when the battery reply says "not charging". Since 1.6, Record on a charging ring does

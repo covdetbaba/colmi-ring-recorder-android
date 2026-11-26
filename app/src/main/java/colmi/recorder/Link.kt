@@ -18,6 +18,10 @@ interface RingTransport {
     fun rssi(): Int?
     /** Short connection interval for streaming (true) or a power-saving one while the link is only held (false). */
     fun fastLink(on: Boolean) {}
+    /** Connection interval in ms as last reported by Android, or null. */
+    val intervalMs: Double? get() = null
+    /** Times the link was found slow while streaming and the fast interval was asked for again. */
+    val slowEvents: Int get() = 0
     fun close()
 }
 

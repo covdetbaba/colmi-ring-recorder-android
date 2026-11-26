@@ -253,6 +253,14 @@ class MainActivity : Activity(), CoreListener {
             "ota" -> firmwareUpdate(i.getStringExtra("file"), i.getStringExtra("sha256"))
             "stop" -> stopRecording()
             "log" -> { logOpen = i.getStringExtra("open") != "0"; showLog() }
+            "send" -> {          //--es hex 1601 = command 0x16, data 01 (the checksum is added)
+                val b = Protocol.unhex(i.getStringExtra("hex") ?: "")
+                if (b.isNotEmpty()) {
+                    val p = Protocol.packet(*IntArray(b.size) { b[it].toInt() and 0xFF })
+                    val ok = if (Core.recording) Core.sessions.firstOrNull()?.send(p) == true else Core.keepers.firstOrNull()?.send(p) == true
+                    Core.info("debug send ${Protocol.hex(p)}: " + (if (ok) "sent" else "not connected"))
+                }
+            }
         }
     }
 

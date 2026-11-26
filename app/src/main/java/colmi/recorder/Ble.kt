@@ -126,7 +126,34 @@ class BleRingLink(
             if (status == BluetoothGatt.GATT_SUCCESS) rssiValue = rssi
             opFinished(status)
         }
+
+        /**
+         * Android calls this (not in the public SDK, so no `override`) whenever the connection parameters
+         * change. The ring can ask for a slow interval by itself; at 100 Hz a slow link cannot carry the
+         * stream, the ring's tick stalls on sending and its 32-sample FIFO overflows. While streaming,
+         * ask for the fast interval again.
+         */
+        @Suppress("unused")
+        fun onConnectionUpdated(g: BluetoothGatt, interval: Int, latency: Int, timeout: Int, status: Int) {
+            intervalMs = interval * 1.25
+            Log.i(TAG, "$name link interval ${interval * 1.25} ms, latency $latency, timeout ${timeout * 10} ms (status $status)")
+            val now = SystemClock.elapsedRealtime()
+            if (wantFast && interval > 12 && now - lastFastAsk > 1000) {        //slower than 15 ms
+                lastFastAsk = now
+                slowEvents++
+                try { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
+            }
+        }
     }
+
+    @Volatile private var wantFast = false
+    @Volatile private var lastFastAsk = 0L
+    /** Current connection interval in ms (null until Android reports one). */
+    @Volatile override var intervalMs: Double? = null
+        private set
+    /** Times the link was found slow while streaming and the fast interval was asked for again. */
+    @Volatile override var slowEvents = 0
+        private set
 
     private fun deliver(c: BluetoothGattCharacteristic, value: ByteArray) {
         if (c.uuid != Uuids.UART_NOTIFY) return
@@ -220,6 +247,8 @@ class BleRingLink(
     } catch (e: LinkLostException) { null }
 
     override fun fastLink(on: Boolean) {
+        wantFast = on
+        lastFastAsk = SystemClock.elapsedRealtime()
         val g = gatt ?: return
         try {
             //balanced, not low power, while held: a low-power interval made the first bursts after Record late

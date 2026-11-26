@@ -85,7 +85,21 @@ if TICK100:
     t_at = off(B3["TIMER_INSN"])
     assert b[t_at] == 0x19 and b[t_at + 1] == 0x22, bytes(b[t_at:t_at + 2]).hex()   #movs r2,#0x19 (x8 = 200 ms)
     b[t_at] = 0x0D                                                                   #movs r2,#0x0D (x8 = 104 ms)
-if ADV_ONLY and TICK100:
+KEEP_QUEUE = "--keep-queue" in sys.argv   #Stage G: the notification sender no longer empties its queue after 20 failed sends
+if KEEP_QUEUE:
+    #0x82DE78 sends queued 16-byte notifications; on a failed send it waits 20 ms and tries again later,
+    #but after 20 failures (about 0.4 s of a busy link) it set read = write (`ldrh r0,[r5,#2] ; strh r0,[r5]`),
+    #dropping up to 128 queued packets (2.5 s at 100 Hz). Now it just keeps them and tries again.
+    o = off(0x82DEA8)
+    assert bytes(b[o:o + 4]) == bytes.fromhex("68882880"), bytes(b[o:o + 4]).hex()
+    b[o:o + 4] = h(0xBF00, 0xBF00)
+if TICK100 and not ADV_ONLY and KEEP_QUEUE:
+    #Stage G: F + the kept queue
+    names = (("RT12CR2_1.01.13_stageG.bin", b"1.01.13", 0x190041), ("RT12CR2_1.01.14_recovery.bin", b"1.01.14", 0x1A0041))
+elif TICK100 and not ADV_ONLY:
+    #Stage F: C (guards: no setup changes while streaming) + C2 + E (104 ms tick)
+    names = (("RT12CR2_1.01.11_stageF.bin", b"1.01.11", 0x170041), ("RT12CR2_1.01.12_recovery.bin", b"1.01.12", 0x180041))
+elif ADV_ONLY and TICK100:
     names = (("RT12CR2_1.01.09_stageE.bin", b"1.01.09", 0x150041), ("RT12CR2_1.01.10_recovery.bin", b"1.01.10", 0x160041))
 elif ADV_ONLY and "--as-1.01.07" in sys.argv:
     #the same C2 code with a counter above Stage D's (1.01.05/06), to go back from D

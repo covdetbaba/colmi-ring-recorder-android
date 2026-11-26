@@ -24,6 +24,7 @@ class SettingsActivity : Activity() {
     private lateinit var swOptical: Switch
     private lateinit var swPackets: Switch
     private lateinit var swAlerts: Switch
+    private lateinit var swPauseHr: Switch
     private lateinit var editWatchdog: EditText
     private lateinit var editSilent: EditText
     private lateinit var packing: Segmented
@@ -88,6 +89,8 @@ class SettingsActivity : Activity() {
             addView(title("Ring handling"))
             swAlerts = toggle("Beep and vibrate", "When the ring must be lifted off or touched to its charger", s.alerts, true)
             addView(swAlerts.parent as View)
+            swPauseHr = toggle("Pause heart-rate log while recording", "The ring's own heart-rate measurements cost samples at 100 Hz. Put back at Stop.", s.pauseHr, true)
+            addView(swPauseHr.parent as View)
             editWatchdog = kit.input(RingSettings.fmt(s.watchdogS), true)
             addView(field("Restart stream after", editWatchdog, "s"))
             addView(help("No data for this long: send the start command again (2 to 60 s)."))
@@ -116,7 +119,7 @@ class SettingsActivity : Activity() {
             text = "Changes are saved as you make them."; gravity = Gravity.CENTER; setPadding(0, px(12), 0, 0)
         }, LinearLayout.LayoutParams(match, wrap))
         //switches and choices save at once
-        for (sw in listOf(swOptical, swPackets, swAlerts)) sw.setOnCheckedChangeListener { _, _ -> store() }
+        for (sw in listOf(swOptical, swPackets, swAlerts, swPauseHr)) sw.setOnCheckedChangeListener { _, _ -> store() }
 
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
     }
@@ -125,7 +128,7 @@ class SettingsActivity : Activity() {
         val d = RingSettings()
         rate.select(maxOf(0, rates.indexOf(d.rateHz)))
         editDuration.setText(RingSettings.fmt(d.durationS)); editFolder.setText(d.folder)
-        swOptical.isChecked = d.saveOptical; swPackets.isChecked = d.savePackets; swAlerts.isChecked = d.alerts
+        swOptical.isChecked = d.saveOptical; swPackets.isChecked = d.savePackets; swAlerts.isChecked = d.alerts; swPauseHr.isChecked = d.pauseHr
         editWatchdog.setText(RingSettings.fmt(d.watchdogS)); editSilent.setText(RingSettings.fmt(d.silentAlertS))
         packing.select(0); editCounts.setText("")
     }
@@ -138,7 +141,7 @@ class SettingsActivity : Activity() {
     private fun store(): List<String> {
         val problems = ArrayList<String>()
         s.rateHz = rates[rate.selected]
-        s.saveOptical = swOptical.isChecked; s.savePackets = swPackets.isChecked; s.alerts = swAlerts.isChecked
+        s.saveOptical = swOptical.isChecked; s.savePackets = swPackets.isChecked; s.alerts = swAlerts.isChecked; s.pauseHr = swPauseHr.isChecked
         s.layout = layouts[packing.selected]
         s.folder = RingSettings.cleanFolder(editFolder.text.toString())
         val dur = editDuration.text.toString().toDoubleOrNull()
