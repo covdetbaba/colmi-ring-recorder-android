@@ -204,7 +204,7 @@ class RingKeeper(
                     attempt++
                     //checked while a connect waits, so the alert comes on time even during a long wait
                     val cancel = {
-                        if (!alerted && System.currentTimeMillis() - lostSince > timing.silentAlertMs) {
+                        if (!alerted && System.currentTimeMillis() - lostSince > Protocol.silentAlertMs(firmware, timing.silentAlertMs)) {
                             alerted = true
                             setState(State.UNREACHABLE)
                             events.keeperSilent(this)

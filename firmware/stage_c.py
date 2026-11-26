@@ -1,0 +1,91 @@
+"""
+Stage C patch for RT12CR2 1.00.02, on top of Stage B3 (run with the stock file next to it):
+
+1. No setup changes while streaming. The firmware's accelerometer state machine (0x832D2C, run from
+   the 800 ms timer at 0x8332C2) and its "accelerometer on / tap setup" routine (0x8327C8, three
+   callers) switch the chip to its wake/gesture setup every few seconds. Each such tick was lost at
+   100 Hz (about 5 %). Both now go through guards that return at once while raw mode 4 is on
+   (byte 0x209CE5 == 4: A1 04 sets it, A1 02 and A1 05 clear it), and run as before otherwise.
+   The guards sit in the free part of the B3 trampoline area (0x827F88..0x827FAF).
+2. Always advertise after a disconnect. The connection handler (0x82CB2A) skipped advertising when
+   byte 0x209CE4 was set; A1 04 sets it and only A1 05 or the charger clear it, so after a lost link
+   the ring stayed silent until it touched its charger. The skip (bne at 0x82CBEC) becomes a nop.
+
+Writes RT12CR2_1.01.01_stageC.bin and RT12CR2_1.01.02_recovery.bin (stock code, higher counter).
+Patch points found 2026-11-26 from the disassembly (see docs/FIRMWARE.md).
+"""
+import hashlib, os, runpy, struct
+from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_MODE_MCLASS
+
+here = os.path.dirname(os.path.abspath(__file__))
+os.chdir(here)
+B3 = runpy.run_path("stage_b3.py")                  #builds B3 in memory (and writes the B3 files)
+off, package, raw = B3["off"], B3["package"], B3["raw"]
+b = bytearray(B3["b"])                               #B3 code, not yet packaged
+
+
+def h(*xs): return b"".join(struct.pack("<H", x) for x in xs)
+
+
+def bl(src, dst):
+    o = ((dst - (src + 4)) >> 1) & 0x3FFFFF
+    return struct.pack("<HH", 0xF000 | (o >> 11), 0xF800 | (o & 0x7FF))
+
+
+def ldr_lit(rd, at, lit): return h(0x4800 | rd << 8 | ((lit - ((at + 4) & ~3)) >> 2))
+
+
+def bne(at, dst): return h(0xD100 | (((dst - (at + 4)) >> 1) & 0xFF))
+
+
+def put(addr, new, old=None):
+    o = off(addr)
+    if old is not None:
+        assert bytes(b[o:o + len(old)]) == old, f"{addr:#x}: found {bytes(b[o:o + len(old)]).hex()}, expected {old.hex()}"
+    b[o:o + len(new)] = new
+
+
+import sys
+ADV_ONLY = "adv-only" in sys.argv        #Stage C2: only patch 2 (patch 1 cost samples on the ring, see FIRMWARE.md)
+
+#1. guards
+G, T = 0x827F88, 0x827F96
+LIT_RAW, LIT_S, LIT_T = 0x827FA4, 0x827FA8, 0x827FAC
+assert bytes(b[off(G):off(0x827FB0)]) == h(0xBF00) * ((0x827FB0 - G) // 2), "guard area is not free"
+s = b""
+for at, target_lit in ((G, LIT_S), (T, LIT_T)):
+    a = at
+    s += ldr_lit(2, a, LIT_RAW); a += 2              #ldr r2,=0x209CE5
+    s += h(0x7812); a += 2                           #ldrb r2,[r2]
+    s += h(0x2A04); a += 2                           #cmp r2,#4
+    s += bne(a, a + 4); a += 2                       #bne go
+    s += h(0x4770); a += 2                           #bx lr   (raw mode 4 on: do nothing)
+    s += ldr_lit(2, a, target_lit); a += 2           #go: ldr r2,=original|1
+    s += h(0x4710); a += 2                           #bx r2   (lr kept: the original returns to the caller)
+s += struct.pack("<III", 0x00209CE5, 0x00832D2D, 0x008327C9)
+if not ADV_ONLY:
+    put(G, s)
+    put(0x8332C2, bl(0x8332C2, G), bytes.fromhex("fff733fd"))          #state machine
+    for c, old in ((0x82BF8E, "06f01bfc"), (0x82D2C4, "05f080fa"), (0x8336EA, "fff76df8")):
+        put(c, bl(c, T), bytes.fromhex(old))                           #accelerometer on / tap setup
+#2. always advertise after a disconnect
+put(0x82CBEC, h(0xBF00), bytes.fromhex("04d1"))
+
+changed = [i for i in range(0x450, len(b)) if b[i] != B3["b"][i]]
+allowed = (set(range(off(G), off(0x827FB0))) | set(range(off(0x82CBEC), off(0x82CBEE)))
+           | {k for c in (0x8332C2, 0x82BF8E, 0x82D2C4, 0x8336EA) for k in range(off(c), off(c) + 4)})
+assert all(i in allowed for i in changed), [hex(i) for i in changed if i not in allowed]
+
+md = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_MCLASS)
+for a0, n in ((G, 28), (0x8332C2, 4), (0x82BF8E, 4), (0x82D2C4, 4), (0x8336EA, 4), (0x82CBE6, 12)):
+    for i in md.disasm(bytes(b[off(a0):off(a0) + n]), a0):
+        print(f"   {i.address:08x}: {i.bytes.hex():<9} {i.mnemonic} {i.op_str}")
+if ADV_ONLY:
+    names = (("RT12CR2_1.01.03_stageC2.bin", b"1.01.03", 0xF0041), ("RT12CR2_1.01.04_recovery.bin", b"1.01.04", 0x100041))
+else:
+    names = (("RT12CR2_1.01.01_stageC.bin", b"1.01.01", 0xD0041), ("RT12CR2_1.01.02_recovery.bin", b"1.01.02", 0xE0041))
+img = package(bytearray(b), names[0][1], names[0][2])
+rec = package(bytearray(raw), names[1][1], names[1][2])
+for n, x in ((names[0][0], img), (names[1][0], rec)):
+    open(n, "wb").write(x)
+    print(f"{n}: sha256 {hashlib.sha256(x).hexdigest()}, counter {struct.unpack_from('<I', x, 0xB0)[0]:#x}")

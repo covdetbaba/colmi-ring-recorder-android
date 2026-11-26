@@ -1,6 +1,6 @@
-# Ring Recorder user guide (version 1.7)
+# Modal Ring user guide (version 1.8)
 
-Ring Recorder records the COLMI Ring 2's accelerometer on an Android phone and saves CSV files.
+Modal Ring records the COLMI Ring 2's accelerometer on an Android phone and saves CSV files.
 With stock ring firmware it gets about 1 sample per second. With the patched ring firmware 1.00.99
 ([FIRMWARE.md](FIRMWARE.md)) you choose 12.5, 25, 50 or 100 Hz in Settings.
 
@@ -14,7 +14,7 @@ With stock ring firmware it gets about 1 sample per second. With the patched rin
 
 ## Record
 
-1. Close the QRing app (it competes for the ring) and open Ring Recorder.
+1. Close the QRing app (it competes for the ring) and open Modal Ring.
 2. The app lists the ring paired with the phone and **connects it by itself**. The ring's card shows
    a circle in the ring's state colour with the battery in the middle, a state label, the signal and
    the firmware. The line under the title says **Ready: press Record**.
@@ -45,15 +45,20 @@ and says "Lift it off, then press Record". The Record button stays dim and its l
 The **Activity** card at the bottom shows the last lines of the log; **Show all** opens the whole
 log for this session.
 
-While connected, the app shows the notification "Ring Recorder: ring connected" and keeps the link
+While connected, the app shows the notification "Modal Ring: ring connected" and keeps the link
 with the screen off. Between recordings it asks the ring for its battery every 5 s at the
 power-saving link speed; that keeps the link in use and costs almost nothing. Recording goes on with
-the screen off (notification "Ring Recorder is recording"). Several rings can record together: tick
+the screen off (notification "Modal Ring is recording"). Several rings can record together: tick
 them all before Connect (tested with one ring only).
 
 <img src="images/screen_main.png" width="260" alt="Ready to record"> <img src="images/screen_recording.png" width="260" alt="Recording with the live signal"> <img src="images/screen_settings.png" width="260" alt="Settings">
 
 ## Settings
+
+Every change is saved the moment you make it (switches and choices at once, numbers when you
+leave the screen), so Back, the back arrow and Done all keep it. A number out of range keeps its
+old value and the app says so. The chips under the Record button show what the next recording
+uses, including which files it writes (`files: accel` when optical and packets are off).
 
 | Setting | Meaning |
 |---|---|

@@ -42,7 +42,7 @@ class SettingsActivity : Activity() {
 
         //header
         val header = kit.row()
-        header.addView(IconView(this, kit, IconView.Kind.BACK).apply { setOnClickListener { finish() } },
+        header.addView(IconView(this, kit, IconView.Kind.BACK).apply { setOnClickListener { done() } },
             LinearLayout.LayoutParams(px(46), px(46)))
         header.addView(kit.text(24f, Pal.TEXT, "sans-serif-medium").apply { text = "Settings"; setPadding(px(14), 0, 0, 0) })
         root.addView(header)
@@ -51,7 +51,7 @@ class SettingsActivity : Activity() {
         //sampling rate
         root.addView(kit.card().apply {
             addView(title("Sampling rate"))
-            rate = Segmented(this@SettingsActivity, kit, rates.map { RingSettings.fmt(it) + " Hz" }, maxOf(0, rates.indexOf(s.rateHz)))
+            rate = Segmented(this@SettingsActivity, kit, rates.map { RingSettings.fmt(it) + " Hz" }, maxOf(0, rates.indexOf(s.rateHz))) { store() }
             addView(rate, LinearLayout.LayoutParams(match, wrap).apply { topMargin = px(12) })
             addView(help("Sent to the ring at Record; needs the patched ring firmware 1.00.99. The chip passes motion " +
                 "up to a quarter of the rate: 100 Hz keeps up to 25 Hz. Older firmware: 1.00.95/97 always 100 Hz, " +
@@ -99,7 +99,7 @@ class SettingsActivity : Activity() {
         //decoding
         root.addView(kit.card().apply {
             addView(title("Decoding"))
-            packing = Segmented(this@SettingsActivity, kit, listOf("Auto", "int16", "12-bit"), maxOf(0, layouts.indexOf(s.layout)))
+            packing = Segmented(this@SettingsActivity, kit, listOf("Auto", "int16", "12-bit"), maxOf(0, layouts.indexOf(s.layout))) { store() }
             addView(packing, LinearLayout.LayoutParams(match, wrap).apply { topMargin = px(12) })
             addView(help("Auto reads the packing from the ring's firmware: int16 for the COLMI Ring 2 (RT12), 12-bit for the R02."))
             editCounts = kit.input(if (s.countsPerG > 0) RingSettings.fmt(s.countsPerG) else "", true).apply { hint = "auto" }
@@ -110,8 +110,13 @@ class SettingsActivity : Activity() {
         //buttons
         val buttons = kit.row().apply { setPadding(0, px(6), 0, 0) }
         buttons.addView(kit.weighted(kit.pill("Defaults") { defaults() }, 10))
-        buttons.addView(kit.weighted(kit.pill("Save", Pal.MINT, filled = true) { save() }))
+        buttons.addView(kit.weighted(kit.pill("Done", Pal.MINT, filled = true) { done() }))
         root.addView(buttons, LinearLayout.LayoutParams(match, wrap))
+        root.addView(kit.text(12.5f, Pal.MUTED).apply {
+            text = "Changes are saved as you make them."; gravity = Gravity.CENTER; setPadding(0, px(12), 0, 0)
+        }, LinearLayout.LayoutParams(match, wrap))
+        //switches and choices save at once
+        for (sw in listOf(swOptical, swPackets, swAlerts)) sw.setOnCheckedChangeListener { _, _ -> store() }
 
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
     }
@@ -125,31 +130,52 @@ class SettingsActivity : Activity() {
         packing.select(0); editCounts.setText("")
     }
 
-    private fun save() {
+    /**
+     * Keep what is on screen. Every switch and choice is saved the moment it changes, and everything
+     * again when the screen closes (back arrow, phone Back, Done), so nothing is lost by leaving
+     * without a Save. A number that is out of range keeps its old value and is reported.
+     */
+    private fun store(): List<String> {
+        val problems = ArrayList<String>()
+        s.rateHz = rates[rate.selected]
+        s.saveOptical = swOptical.isChecked; s.savePackets = swPackets.isChecked; s.alerts = swAlerts.isChecked
+        s.layout = layouts[packing.selected]
+        s.folder = RingSettings.cleanFolder(editFolder.text.toString())
         val dur = editDuration.text.toString().toDoubleOrNull()
+        if (dur == null || dur < 0 || dur > 604800) problems.add("Duration must be between 0 and 604800 s (one week).") else s.durationS = dur
         val wd = editWatchdog.text.toString().toDoubleOrNull()
+        if (wd == null || wd < 2 || wd > 60) problems.add("Restart stream after must be between 2 and 60 s.") else s.watchdogS = wd
         val sil = editSilent.text.toString().toDoubleOrNull()
+        if (sil == null || sil < 5 || sil > 600) problems.add("Charger alert after must be between 5 and 600 s.") else s.silentAlertS = sil
         val cpgText = editCounts.text.toString().trim()
         val cpg = if (cpgText.isEmpty()) 0.0 else cpgText.toDoubleOrNull()
-        val problems = ArrayList<String>()
-        if (dur == null || dur < 0 || dur > 604800) problems.add("Duration must be between 0 and 604800 s (one week).")
-        if (wd == null || wd < 2 || wd > 60) problems.add("Restart stream after must be between 2 and 60 s.")
-        if (sil == null || sil < 5 || sil > 600) problems.add("Charger alert after must be between 5 and 600 s.")
-        if (cpg == null || cpg < 0 || cpg > 100000) problems.add("Counts per g must be empty or a number up to 100000.")
+        if (cpg == null || cpg < 0 || cpg > 100000) problems.add("Counts per g must be empty or a number up to 100000.") else s.countsPerG = cpg
+        RingSettings.save(this, s)
+        return problems
+    }
+
+    /** Done: save, report any number that was not taken, close. */
+    private fun done() {
+        val problems = store()
         if (problems.isNotEmpty()) {
-            AlertDialog.Builder(this).setTitle("Not saved").setMessage(problems.joinToString("\n")).setPositiveButton("OK", null).show()
+            AlertDialog.Builder(this).setTitle("Kept the old value").setMessage(problems.joinToString("\n"))
+                .setPositiveButton("Fix it", null).setNegativeButton("Close anyway") { _, _ -> closing = true; finish() }.show()
             return
         }
-        s.rateHz = rates[rate.selected]
-        s.durationS = dur!!; s.folder = RingSettings.cleanFolder(editFolder.text.toString())
-        s.saveOptical = swOptical.isChecked; s.savePackets = swPackets.isChecked; s.alerts = swAlerts.isChecked
-        s.watchdogS = wd!!; s.silentAlertS = sil!!
-        s.layout = layouts[packing.selected]; s.countsPerG = cpg!!
-        RingSettings.save(this, s)
-        Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show()
-        setResult(RESULT_OK)
+        closing = true
         finish()
     }
+
+    private var closing = false
+
+    override fun onPause() {
+        super.onPause()
+        val problems = store()
+        if (problems.isNotEmpty() && !closing) Toast.makeText(this, problems.first(), Toast.LENGTH_LONG).show()
+    }
+
+    @Deprecated("Android 13 and older")
+    override fun onBackPressed() = done()
 
     //---------------------------------------------------------------- small helpers
     private fun title(t: String) = kit.text(17f, Pal.TEXT, "sans-serif-medium").apply { text = t }

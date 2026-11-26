@@ -453,7 +453,7 @@ class SessionTest {
     }
 
     @Test fun retimeGivesEvenSpacingAtTheMeasuredRate() {
-        //synthetic recording: chip at 26.0 Hz, bursts every 0.2 s arriving with +-60 ms jitter, two segments
+        //synthetic recording: chip at 25.6 Hz (2.4 % fast), bursts every 0.2 s arriving with +-60 ms jitter, two segments
         val dir = Files.createTempDirectory("ringtest").toFile()
         val files = RingFiles(File(dir, "ring"), 0L, 1_000_000L)
         files.close()
@@ -462,10 +462,10 @@ class SessionTest {
         var seq = 0L
         fun segment(start: Double, seconds: Double) {
             var tick = start
-            var sent = (start * 26.0).toLong()
+            var sent = (start * 25.6).toLong()
             while (tick < start + seconds) {
                 tick += 0.2
-                val due = (tick * 26.0).toLong()
+                val due = (tick * 25.6).toLong()
                 val rx = tick + 0.03 + (rnd.nextDouble() - 0.5) * 0.12
                 while (sent < due) { sent++; seq++; sb.append("x,0,0,0,0,1,1,0,0,1,0,0,8192,1,$seq,${seq % 82},${"%.3f".format(java.util.Locale.US, rx)}\n") }
             }
@@ -477,7 +477,7 @@ class SessionTest {
         val segs = files.retime()
         assertEquals(2, segs.size)
         assertTrue(segs[0].fitted)
-        assertEquals(26.0, segs[0].rateHz, 0.15)
+        assertEquals(25.6, segs[0].rateHz, 0.15)
         assertTrue(!segs[1].fitted)
         assertEquals(25.0, segs[1].rateHz, 1e-9)
         val rows = File(dir, "ring/accel.csv").readLines().drop(1)

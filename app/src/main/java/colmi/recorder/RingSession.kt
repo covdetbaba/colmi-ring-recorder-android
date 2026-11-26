@@ -190,7 +190,10 @@ class RingFiles(val dir: File, private val t0Nanos: Long, private val wallAtT0Ms
                 }
                 fit = lineFit(use) ?: fit
                 val f = fit
-                if (f != null && f.second > 0 && 1 / f.second in (0.8 * nominalHz)..(1.28 * nominalHz)) { rate = 1 / f.second; a = f.first; fitted = true }
+                //the chip's clock is within a few % of nominal (99.4-100.0 Hz measured over long runs); a fit
+                //further off comes from late bursts at the start (link still slowing/speeding up), not the chip
+                if (f != null && f.second > 0 && 1 / f.second in (0.97 * nominalHz)..(1.03 * nominalHz)) { rate = 1 / f.second; a = f.first; fitted = true }
+                else a = pts.minOf { it.second - it.first / rate }      //nominal rate on the least-delayed burst
             }
             var first = Double.NaN; var last = Double.NaN
             for (i in seg) {
@@ -335,7 +338,9 @@ class RingSession(
         } finally {
             val t = transport
             if (t != null && t.connected) {
-                try { t.write(Protocol.RAW_OFF); Thread.sleep(300) } catch (_: Exception) {}
+                //A1 02 stops the stream; A1 05 also clears the firmware's "raw mode on" byte, so the ring
+                //advertises again after any later lost link (older firmware, without Stage C)
+                try { t.write(Protocol.RAW_OFF); t.write(Protocol.RAW_STOP); Thread.sleep(300) } catch (_: Exception) {}
             }
             transport = null
             val keep = keepLink
@@ -355,7 +360,7 @@ class RingSession(
         //Checked while a connect attempt waits, so the alert comes on time even during a long wait
         val cancel = {
             val now = System.currentTimeMillis()
-            if (!stopRequested && now - since > timing.silentAlertMs &&
+            if (!stopRequested && now - since > Protocol.silentAlertMs(firmware, timing.silentAlertMs) &&
                 (lastAlert == 0L || now - lastAlert > timing.silentRepeatMs)) {
                 lastAlert = now
                 setState("SILENT: touch it to the charger")

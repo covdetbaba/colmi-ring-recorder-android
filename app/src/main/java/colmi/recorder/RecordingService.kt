@@ -48,7 +48,7 @@ class RecordingService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
             return Notification.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_ring)
-                .setContentTitle(if (Core.recording) "Ring Recorder is recording" else "Ring Recorder: ring connected")
+                .setContentTitle(if (Core.recording) "Modal Ring is recording" else "Modal Ring: ring connected")
                 .setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text))
                 .setOngoing(true)
@@ -78,7 +78,7 @@ class RecordingService : Service() {
         try {
             if (awake) {
                 if (wake == null) wake = getSystemService(PowerManager::class.java)
-                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RingRecorder:recording")
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ModalRing:recording")
                     .apply { setReferenceCounted(false); acquire(12 * 60 * 60 * 1000L) }
             } else {
                 wake?.release()

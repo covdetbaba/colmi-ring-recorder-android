@@ -222,7 +222,8 @@ class BleRingLink(
     override fun fastLink(on: Boolean) {
         val g = gatt ?: return
         try {
-            g.requestConnectionPriority(if (on) BluetoothGatt.CONNECTION_PRIORITY_HIGH else BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER)
+            //balanced, not low power, while held: a low-power interval made the first bursts after Record late
+            g.requestConnectionPriority(if (on) BluetoothGatt.CONNECTION_PRIORITY_HIGH else BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
         } catch (_: Exception) {}
     }
 

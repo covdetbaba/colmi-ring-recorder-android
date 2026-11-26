@@ -1,4 +1,4 @@
-# Ring Recorder for the COLMI Ring 2
+# Modal Ring: accelerometer recorder for the COLMI Ring 2
 
 An Android app that records the accelerometer of a COLMI Ring 2 smart ring (hardware RT12) to CSV
 files, built for measuring human motion and vibration while walking. It comes with a firmware
@@ -7,8 +7,8 @@ chooses: 12.5, 25, 50 or 100 Hz.
 
 | Part | State (2026-11-26) |
 |---|---|
-| Android app | version 1.7, 46 JVM tests, tested on a Samsung Galaxy A26 (Android 16) |
-| Ring firmware | patched `RT12CR2_1.00.99` (Stage B3) on the test ring; stock-code recovery image `1.01.00` |
+| Android app | Modal Ring 1.8, 46 JVM tests, tested on a Samsung Galaxy A26 (Android 16) |
+| Ring firmware | patched `RT12CR2_1.01.03` (Stage C2: rate chosen by the app, advertises again after a lost link) on the test ring; stock-code recovery image `1.01.04` |
 | Measured rates | 12.505 / 24.992 / 49.987 / 99.907 Hz for 12.5 / 25 / 50 / 100 Hz, 0 samples missed |
 
 <img src="docs/images/screen_main.png" width="210" alt="Ready to record"> <img src="docs/images/screen_recording.png" width="210" alt="Recording with the live signal"> <img src="docs/images/screen_settings.png" width="210" alt="Settings">

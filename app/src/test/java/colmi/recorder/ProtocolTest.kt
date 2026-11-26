@@ -23,6 +23,7 @@ class ProtocolTest {
         assertEquals("a10454000000000000000000000000f9", Protocol.hex(Protocol.rawOn(100.0)))
         assertEquals(Protocol.hex(Protocol.rawOn(100.0)), Protocol.hex(Protocol.rawOn(33.0)))   //unknown rate -> 100 Hz
         assertTrue(Protocol.rateSelectable("RT12CR2_1.00.99_260929"))
+        assertTrue(Protocol.rateSelectable("RT12CR2_1.01.01_260929"))   //Stage C
         assertFalse(Protocol.rateSelectable("RT12CR2_1.00.97_260929"))
         assertFalse(Protocol.rateSelectable(null))
     }

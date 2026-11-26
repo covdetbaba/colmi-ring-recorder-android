@@ -84,7 +84,7 @@ class MainActivity : Activity(), CoreListener {
         //header: title, status line, settings
         val header = kit.row()
         val titles = kit.column()
-        titles.addView(kit.text(25f, Pal.TEXT, "sans-serif-medium").apply { text = "Ring Recorder" })
+        titles.addView(kit.text(25f, Pal.TEXT, "sans-serif-medium").apply { text = "Modal Ring" })
         statusText = kit.text(14.5f, Pal.TEXT2).apply { text = "Starting…"; setPadding(0, px(7), 0, 0) }
         titles.addView(statusText)
         header.addView(titles, LinearLayout.LayoutParams(0, wrap, 1f))
@@ -118,7 +118,7 @@ class MainActivity : Activity(), CoreListener {
         root.addView(rec, LinearLayout.LayoutParams(match, wrap))
 
         //settings as chips
-        chipsRow = kit.row().apply { gravity = Gravity.CENTER }
+        chipsRow = kit.column()
         root.addView(chipsRow, LinearLayout.LayoutParams(match, wrap))
         root.addView(kit.gap(18))
 
@@ -188,7 +188,7 @@ class MainActivity : Activity(), CoreListener {
             for (line in Core.logSnapshot()) appendLog(line, line.contains("[WARN]"))
             refreshLoop()
         } else {
-            Core.info("Ring Recorder ${BuildConfig.VERSION_NAME}. Close the QRing app. The app connects to the paired " +
+            Core.info("Modal Ring ${BuildConfig.VERSION_NAME}. Close the QRing app. The app connects to the paired " +
                  "ring and keeps it connected; press Record whenever you are ready.")
             val into = settings.folder
             thread(name = "recover") { Core.recoverLeftovers(this, into); ui.post { updateButtons() } }
@@ -207,15 +207,21 @@ class MainActivity : Activity(), CoreListener {
     private fun showSettings() {
         val shown = durationOverride?.let { d -> RingSettings.load(this).also { it.durationS = d } } ?: settings
         rateOverride?.let { shown.rateHz = it }
-        val tags = listOfNotNull(
-            "${RingSettings.fmt(shown.rateHz)} Hz",
-            if (shown.durationS > 0) "${RingSettings.fmt(shown.durationS)} s" else "until Stop",
-            shown.folder,
-            if (durationOverride != null || rateOverride != null) "test run" else null)
+        val files = listOfNotNull("accel", if (shown.saveOptical) "optical" else null, if (shown.savePackets) "packets" else null)
+        val rows = listOf(
+            listOf("${RingSettings.fmt(shown.rateHz)} Hz",
+                   if (shown.durationS > 0) "${RingSettings.fmt(shown.durationS)} s" else "until Stop",
+                   shown.folder),
+            listOfNotNull("files: " + files.joinToString(" + "),
+                   if (durationOverride != null || rateOverride != null) "test run" else null))
         chipsRow.removeAllViews()
-        for ((i, t) in tags.withIndex()) chipsRow.addView(kit.tagChip(t) { openSettings() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { if (i > 0) marginStart = kit.px(8) })
+        for ((r, tags) in rows.withIndex()) {
+            val row = kit.row().apply { gravity = Gravity.CENTER; if (r > 0) setPadding(0, kit.px(8), 0, 0) }
+            for ((i, t) in tags.withIndex()) row.addView(kit.tagChip(t) { openSettings() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { if (i > 0) marginStart = kit.px(8) })
+            chipsRow.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
     }
 
     private fun openSettings() {
@@ -288,7 +294,7 @@ class MainActivity : Activity(), CoreListener {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
         if (bluetoothGranted()) { Core.info("Bluetooth permission granted."); if (bluetoothOn()) autoConnect() }
         else Core.warning("The app needs the Nearby devices (Bluetooth) permission to find the ring. " +
-                     "Allow it in Settings > Apps > Ring Recorder > Permissions.")
+                     "Allow it in Settings > Apps > Modal Ring > Permissions.")
     }
 
     private fun bluetoothOn(): Boolean {

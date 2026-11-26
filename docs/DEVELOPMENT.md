@@ -157,7 +157,7 @@ Scripts in `tools/` (Python 3, standard library; they find adb through `ADB`, `l
 
 ## Version history
 
-All dates 2026-11-25 unless noted; 1.6 and 1.7 are 2026-11-26.
+All dates 2026-11-25 unless noted; 1.6, 1.7 and 1.8 are 2026-11-26.
 
 | Version | Changes |
 |---|---|
@@ -169,6 +169,7 @@ All dates 2026-11-25 unless noted; 1.6 and 1.7 are 2026-11-26.
 | 1.5 | Sampling rate in Settings (12.5/25/50/100 Hz) for firmware 1.00.99; info.txt wording per firmware; 12.5 Hz written correctly. 37 tests. |
 | 1.6 | The ring stays connected between recordings (`RingKeeper`, Connect/Disconnect; the app connects the paired ring when it opens), so it never goes silent. Record starts the stream at once on the held link and never waits for a lift off the charger: on the charger it says why and does nothing. Stop gives the link back. Check rings removed (the ring line shows firmware, battery, charger and signal). Wake lock only while recording. 45 tests. |
 | 1.7 | New look, unlike TSS-3 Recorder: dark theme, a card per ring with a state-coloured circle (mint ready, amber on charger, blue connecting, red recording or unreachable), one big Record/Stop button with a timer, settings as chips, a live x/y/z chart with sample count, rate, missed and \|a\| while recording, an Activity card that folds the log, a card-style Settings screen with a rate selector and duration presets, a new app icon. Views drawn in code (`Ui.kt`, `Views.kt`), still no libraries. 46 tests. |
+| 1.8 | Named Modal Ring. Settings save as you change them (before, leaving without Save lost the changes, so optical/packets files were still written). The main screen shows which files the next recording writes. Stop sends `A1 05` after `A1 02`, so the ring advertises again after a later lost link. The held link runs at the balanced interval (low power made the first bursts late), and a fitted segment rate is kept only within 3 % of nominal (short recordings had shown 108-127 Hz). Firmware 1.01.01/1.01.03 known; the charger alert waits 90 s with firmware that re-advertises. Ring firmware Stage C2 (`stage_c.py`). 46 tests. |
 
 ## Ideas for later
 

@@ -1,4 +1,4 @@
-# Bluetooth protocol of the COLMI Ring 2 (RT12), as used by Ring Recorder
+# Bluetooth protocol of the COLMI Ring 2 (RT12), as used by Modal Ring
 
 Everything here was read from the ring itself (packet logs, 2026-11-23 to 11-25) and from its
 firmware file. It also matches the open-source R02 tools for the shared parts
