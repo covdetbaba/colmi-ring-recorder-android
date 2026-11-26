@@ -219,6 +219,13 @@ class BleRingLink(
         rssiValue
     } catch (e: LinkLostException) { null }
 
+    override fun fastLink(on: Boolean) {
+        val g = gatt ?: return
+        try {
+            g.requestConnectionPriority(if (on) BluetoothGatt.CONNECTION_PRIORITY_HIGH else BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER)
+        } catch (_: Exception) {}
+    }
+
     override fun close() {
         connected = false
         downReported = true          //a close we asked for is not a drop

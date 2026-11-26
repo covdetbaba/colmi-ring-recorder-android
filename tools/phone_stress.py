@@ -87,21 +87,19 @@ adb("shell", "input", "keyevent", "KEYCODE_WAKEUP", check=False)
 adb("logcat", "-c", check=False)
 threading.Thread(target=follow, daemon=True).start()
 adb("shell", "am", "force-stop", PKG)
-adb("shell", "am", "start", "-n", ACT)
-time.sleep(2)
-adb("shell", "am", "start", "-n", ACT, "--es", "cmd", "scan", "--es", "seconds", "6")
-if not wait_for(r"Found \d+ ring", 15):
-    raise SystemExit("no ring found")
+adb("shell", "am", "start", "-n", ACT)          # app 1.6 connects the paired ring by itself
+line = wait_for(r": battery \d+%|cannot be reached|No ring is paired", 120)
+if not line or "battery" not in line:
+    raise SystemExit("ring not connected: " + str(line))
+if "on the charger" in line:
+    say("ring is on the charger: waiting for it to be lifted (Record does not start by itself)")
+    if not wait_for(r"off the charger: ready to record", 300):
+        raise SystemExit("ring stayed on the charger")
 time.sleep(1)
 mark = len(lines)
-adb("shell", "am", "start", "-n", ACT, "--es", "cmd", "start", "--es", "duration", str(seconds))
-if not wait_for(r"connected, firmware", 600, mark):
-    raise SystemExit("did not connect")
-time.sleep(4)
-if wait_for(r"is charging", 1, mark):
-    say("ring is on the charger: waiting for it to be lifted")
-    if not wait_for(r"off the charger", 300, mark):
-        raise SystemExit("ring stayed on the charger")
+adb("shell", "am", "start", "-n", ACT, "--es", "cmd", "record", "--es", "duration", str(seconds))
+if not wait_for(r"Session ", 30, mark) or wait_for(r"Not recording:", 1, mark):
+    raise SystemExit("Record refused: " + str(wait_for(r"Not recording:", 1, mark)))
 time.sleep(12)          #the app logs nothing per sample; let it stream a while before the first event
 
 event("screen off", "shell", "input", "keyevent", "KEYCODE_SLEEP")

@@ -16,6 +16,8 @@ interface RingTransport {
     fun readText(service: UUID, characteristic: UUID): String?
     /** Signal strength in dBm, or null. */
     fun rssi(): Int?
+    /** Short connection interval for streaming (true) or a power-saving one while the link is only held (false). */
+    fun fastLink(on: Boolean) {}
     fun close()
 }
 

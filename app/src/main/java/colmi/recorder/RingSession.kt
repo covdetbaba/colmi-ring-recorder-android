@@ -30,6 +30,8 @@ class Timing(
     /** Unreachable this long: ask the user to touch the ring to its charger (repeated every 60 s). */
     val silentAlertMs: Long = 20_000,
     val silentRepeatMs: Long = 60_000,
+    /** Between recordings: ask for the battery this often to keep the link in use. */
+    val keepAliveMs: Long = 5_000,
 )
 
 /**
@@ -205,6 +207,8 @@ class RingSession(
     private val countsPerGOverride: Double? = null,
     /** Sampling rate asked of the ring at Start (patched firmware 1.00.99 obeys it). */
     val requestedHz: Double = 100.0,
+    /** At Stop: give the still-open link to this instead of closing it (it keeps the ring connected). */
+    private val keepLink: ((RingTransport) -> Unit)? = null,
 ) {
     /** Counts per g used for x_g / y_g / z_g. */
     val countsPerG get() = countsPerGOverride ?: layout.countsPerG
@@ -305,8 +309,11 @@ class RingSession(
             if (t != null && t.connected) {
                 try { t.write(Protocol.RAW_OFF); Thread.sleep(300) } catch (_: Exception) {}
             }
-            try { t?.close() } catch (_: Exception) {}
             transport = null
+            val keep = keepLink
+            if (keep != null && t != null && t.connected) {
+                try { keep(t) } catch (_: Exception) {}
+            } else try { t?.close() } catch (_: Exception) {}
             flushPending()
             setState("stopped")
         }
@@ -394,6 +401,7 @@ class RingSession(
     }
 
     private fun record(t: RingTransport) {
+        t.fastLink(true)                    //a held link runs at the power-saving interval
         if (!askBattery(t)) events.info("${ref.name}: no battery reply, starting anyway.")
         waitOffCharger(t)
         if (stopRequested) return

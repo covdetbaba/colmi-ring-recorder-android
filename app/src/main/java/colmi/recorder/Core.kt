@@ -15,7 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
 /** What the screen needs to hear about. */
-interface CoreListener : SessionEvents {
+interface CoreListener : SessionEvents, KeeperEvents {
     fun phaseChanged()
     fun saved(session: String, files: List<android.net.Uri>, ok: Boolean)
 }
@@ -23,13 +23,20 @@ interface CoreListener : SessionEvents {
 /**
  * The recording itself lives here, not in the screen, so it keeps going when the screen
  * is off or the activity is rebuilt. The foreground service keeps the process alive.
+ *
+ * Connect: a [RingKeeper] per ring holds its link (the ring never loses it, so it never goes
+ * silent). Record: each keeper hands its open link to a [RingSession], which starts the stream at
+ * once. Stop: the session hands the link back and the keeper holds it again until Disconnect.
  */
-object Core : SessionEvents {
+object Core : SessionEvents, KeeperEvents {
     /** Documents/<folder> of the current or last session (from Settings). */
     @Volatile var folder = "Ring_logs"; private set
     @Volatile private var alertsOn = true
 
     @Volatile var listener: CoreListener? = null
+    /** Rings held connected (between Connect and Disconnect). */
+    val keepers = CopyOnWriteArrayList<RingKeeper>()
+    val connected get() = keepers.isNotEmpty()
     val sessions = CopyOnWriteArrayList<RingSession>()
     @Volatile var sessionName = ""; private set
     @Volatile var recording = false; private set
@@ -65,6 +72,23 @@ object Core : SessionEvents {
         listener?.ringSilent(s)
     }
 
+    //------------------------------------------------------------------ KeeperEvents
+    private var lastIdleNote = ""
+
+    override fun keeperChanged(k: RingKeeper) {
+        listener?.keeperChanged(k)
+        if (recording || saving) return
+        val note = keepers.joinToString("   ") { "${it.ref.name}: ${it.describe(signal = false)}" }
+        if (note != lastIdleNote) { lastIdleNote = note; appCtx?.let { RecordingService.update(it, note) } }
+    }
+
+    override fun keeperSilent(k: RingKeeper) {
+        warning("${k.ref.name} cannot be reached. After a lost link the ring stops advertising until it touches " +
+                "its charger: put it on the charger for a moment. The app reconnects by itself.")
+        alert()
+        listener?.keeperSilent(k)
+    }
+
     private fun log(level: String, text: String) {
         Log.i(TAG, "[$level] $text")
         synchronized(logLines) { logLines.add("${stamp()} [$level] $text") }
@@ -88,44 +112,66 @@ object Core : SessionEvents {
     private fun folderName(r: RingRef) =
         (r.name + "_" + r.address.replace(":", "").takeLast(4)).replace(Regex("[^A-Za-z0-9_-]"), "_")
 
-    //------------------------------------------------------------------ check
-    class CheckResult(val ref: RingRef, val firmware: String?, val hardware: String?,
-                      val battery: Int?, val charging: Boolean?, val rssi: Int?, val error: String?)
+    //------------------------------------------------------------------ connect
+    private var factory: TransportFactory? = null
 
-    /** Connect to each ring in turn, read firmware, battery and signal, then let go. */
-    fun check(ctx: Context, refs: List<RingRef>, factory: TransportFactory = BleFactory(ctx.applicationContext)): List<CheckResult> =
-        refs.map { ref ->
-            var batt: Protocol.Reply.Battery? = null
-            val lock = Object()
-            val onPacket = { p: ByteArray, _: Long ->
-                val r = Protocol.parse(p, Protocol.Layout.R02)
-                if (r is Protocol.Reply.Battery) synchronized(lock) { batt = r; lock.notifyAll() }
-            }
-            try {
-                val t = try {
-                    synchronized(connectLock) { factory.connect(ref, 25_000, false, onPacket, {}) }
-                } catch (e: LinkLostException) {
-                    info("${ref.name}: direct connect failed (${e.message}), waiting for its next advertisement")
-                    factory.connect(ref, 40_000, true, onPacket, {})
-                }
-                try {
-                    val fw = t.readText(Uuids.DEVICE_INFO, Uuids.FIRMWARE)
-                    val hw = t.readText(Uuids.DEVICE_INFO, Uuids.HARDWARE)
-                    val rssi = t.rssi()
-                    t.write(Protocol.BATTERY)
-                    synchronized(lock) { if (batt == null) lock.wait(3000) }
-                    CheckResult(ref, fw, hw, batt?.percent, batt?.charging, rssi, null)
-                } finally { t.close() }
-            } catch (e: Exception) {
-                CheckResult(ref, null, null, null, null, null, e.message ?: e.javaClass.simpleName)
-            }
-        }
-
-    //------------------------------------------------------------------ record
-    fun start(ctx: Context, rings: List<RingRef>, settings: RingSettings,
-              factory: TransportFactory = BleFactory(ctx.applicationContext)) {
+    /** Hold these rings connected until [disconnect]. Rings already held are left as they are. */
+    fun connect(ctx: Context, rings: List<RingRef>, settings: RingSettings) {
         if (recording || saving) return
         appCtx = ctx.applicationContext
+        alertsOn = settings.alerts
+        val f = factory ?: BleFactory(ctx.applicationContext).also { factory = it }
+        val timing = settings.timing()
+        val fresh = rings.filter { r -> keepers.none { it.ref.address == r.address } }
+        if (fresh.isEmpty()) return
+        RecordingService.start(ctx)
+        for (r in fresh) {
+            val k = RingKeeper(r, f, this, connectLock, timing)
+            keepers.add(k)
+            k.start()
+        }
+        info("Connecting ${fresh.joinToString { it.name }}. The app keeps the ring connected so Record starts at once.")
+        listener?.phaseChanged()
+    }
+
+    /** Let all rings go. */
+    fun disconnect(ctx: Context) {
+        if (recording || saving || keepers.isEmpty()) return
+        val list = keepers.toList()
+        keepers.clear()
+        thread(name = "disconnect") {
+            list.forEach { it.release() }
+            info("Disconnected ${list.joinToString { it.ref.name }}.")
+            RecordingService.stop(ctx.applicationContext)
+            listener?.phaseChanged()
+        }
+        listener?.phaseChanged()
+    }
+
+    /** Why Record cannot start for these rings now, or null when it can. */
+    fun notReadyReason(rings: List<RingRef>): String? {
+        if (recording || saving) return "A recording is running."
+        if (rings.isEmpty()) return "No ring selected."
+        for (r in rings) {
+            val k = keepers.firstOrNull { it.ref.address == r.address } ?: return "${r.name} is not connected. Press Connect."
+            k.notReadyReason()?.let { return it }
+        }
+        return null
+    }
+
+    //------------------------------------------------------------------ record
+    /**
+     * Start recording the held rings at once. Returns null when started, otherwise the reason it
+     * could not start (ring on its charger, not connected yet...): Record never waits for a lift.
+     */
+    fun start(ctx: Context, rings: List<RingRef>, settings: RingSettings): String? {
+        notReadyReason(rings)?.let { return it }
+        for (r in rings) {
+            val k = keepers.first { it.ref.address == r.address }
+            if (!k.confirmReady()) return k.notReadyReason() ?: "${r.name} did not answer. Try Record again."
+        }
+        appCtx = ctx.applicationContext
+        val base = factory ?: BleFactory(ctx.applicationContext).also { factory = it }
         synchronized(logLines) { logLines.clear() }
         sessions.clear()
         sessionName = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
@@ -136,20 +182,22 @@ object Core : SessionEvents {
         val t0 = SystemClock.elapsedRealtimeNanos()
         startWallMs = System.currentTimeMillis()
         val dir = File(ctx.filesDir, "active/$sessionName")
-        for (r in rings) {
-            val files = RingFiles(File(dir, folderName(r)), t0, startWallMs, settings.saveOptical, settings.savePackets)
-            sessions.add(RingSession(r, factory, files, this, connectLock, SystemClock::elapsedRealtimeNanos, timing,
-                settings.layoutOverride(), settings.countsPerG.takeIf { it > 0 }, settings.rateHz))
-        }
         recording = true
-        info("Session $sessionName: ${rings.size} ring(s)" +
+        for (r in rings) {
+            val keeper = keepers.first { it.ref.address == r.address }
+            val files = RingFiles(File(dir, folderName(r)), t0, startWallMs, settings.saveOptical, settings.savePackets)
+            sessions.add(RingSession(r, HandoverFactory(base, keeper.handOver()), files, this, connectLock,
+                SystemClock::elapsedRealtimeNanos, timing, settings.layoutOverride(), settings.countsPerG.takeIf { it > 0 },
+                settings.rateHz, keepLink = { t -> keeper.start(t as? Relay) }))
+        }
+        info("Session $sessionName: ${rings.size} ring(s) at ${RingSettings.fmt(settings.rateHz)} Hz" +
              (if (durationS > 0) ", stops by itself after ${durationS.toInt()} s of data." else ", until Stop."))
         RecordingService.start(ctx)
+        RecordingService.setAwake(true)
         listener?.phaseChanged()
-        thread(name = "start") {
-            for (s in sessions) { s.start(); Thread.sleep(300) }
-        }
+        for (s in sessions) s.start()
         thread(name = "watch") { watch(ctx.applicationContext) }
+        return null
     }
 
     /** Auto-stop and the notification text. */
@@ -193,6 +241,8 @@ object Core : SessionEvents {
         thread(name = "stop") {
             sessions.forEach { it.requestStop() }
             sessions.forEach { it.join(10_000) }
+            //each session gave its open link back to its keeper; a ring whose link was down reconnects now
+            keepers.forEach { it.start() }
             val dir = File(app.filesDir, "active/$sessionName")
             for (s in sessions) {
                 info(s.summary())
@@ -207,7 +257,12 @@ object Core : SessionEvents {
             lastSession = sessionName
             lastFiles = files
             saving = false
-            RecordingService.stop(app)
+            if (keepers.isEmpty()) RecordingService.stop(app)
+            else {
+                RecordingService.setAwake(false)
+                lastIdleNote = ""
+                keepers.firstOrNull()?.let { keeperChanged(it) }
+            }
             listener?.saved(sessionName, files, ok)
             listener?.phaseChanged()
         }

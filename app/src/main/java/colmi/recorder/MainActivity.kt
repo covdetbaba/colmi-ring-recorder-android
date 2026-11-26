@@ -49,7 +49,7 @@ class MainActivity : Activity(), CoreListener {
 
     private lateinit var statusText: TextView
     private lateinit var btnScan: Button
-    private lateinit var btnCheck: Button
+    private lateinit var btnConnect: Button
     private lateinit var btnStart: Button
     private lateinit var btnStop: Button
     private lateinit var btnShare: Button
@@ -80,9 +80,9 @@ class MainActivity : Activity(), CoreListener {
         root.addView(statusText)
 
         btnScan = button("Scan") { scan(10) }
-        btnCheck = button("Check rings") { check() }
-        root.addView(row().apply { addView(btnScan); addView(btnCheck) })
-        btnStart = button("Start") { startRecording() }
+        btnConnect = button("Connect") { if (Core.connected) disconnect() else connect() }
+        root.addView(row().apply { addView(btnScan); addView(btnConnect) })
+        btnStart = button("Record") { startRecording() }
         btnStop = button("Stop") { stopRecording() }
         root.addView(row().apply { addView(btnStart); addView(btnStop) })
 
@@ -115,19 +115,20 @@ class MainActivity : Activity(), CoreListener {
         setContentView(root)
 
         Core.listener = this
-        if (Core.recording || Core.saving) {
-            //Screen rebuilt during a recording: show what is running
-            for (s in Core.sessions) addRow(Found(s.ref.address, s.ref.name, s.rssi))
+        if (Core.recording || Core.saving || Core.connected) {
+            //Screen rebuilt while rings are held or recording: show what is running
+            for (k in Core.keepers) addRow(Found(k.ref.address, k.ref.name, k.rssi))
+            for (s in Core.sessions) if (s.ref.address !in found) addRow(Found(s.ref.address, s.ref.name, s.rssi))
             for (line in Core.logSnapshot()) appendLog(line, line.contains("[WARN]"))
             refreshLoop()
         } else {
-            Core.info("Ring Recorder ${BuildConfig.VERSION_NAME}. Put the ring on its charger near the phone, " +
-                 "close the QRing app, and press Scan.")
+            Core.info("Ring Recorder ${BuildConfig.VERSION_NAME}. Close the QRing app. The app connects to the paired " +
+                 "ring and keeps it connected; press Record whenever you are ready.")
             val into = settings.folder
             thread(name = "recover") { Core.recoverLeftovers(this, into); ui.post { updateButtons() } }
         }
         updateButtons()
-        if (ensurePermissions()) bluetoothOn()
+        if (ensurePermissions() && bluetoothOn()) autoConnect()
         handleIntent(intent)
     }
 
@@ -159,8 +160,9 @@ class MainActivity : Activity(), CoreListener {
         i.getStringExtra("rate")?.toDoubleOrNull()?.takeIf { it in Protocol.RATE_CODES }?.let { rateOverride = it }
         when (i.getStringExtra("cmd")) {
             "scan" -> scan(i.getStringExtra("seconds")?.toIntOrNull() ?: 10)
-            "check" -> check()
-            "start" -> startRecording()
+            "connect", "check" -> connect()
+            "disconnect" -> disconnect()
+            "record", "start" -> startRecording()
             "ota" -> firmwareUpdate(i.getStringExtra("file"), i.getStringExtra("sha256"))
             "stop" -> stopRecording()
         }
@@ -168,8 +170,10 @@ class MainActivity : Activity(), CoreListener {
 
     @Deprecated("Android 13 and older")
     override fun onBackPressed() {
-        if (Core.recording || Core.saving) {
-            Toast.makeText(this, "Recording runs on. Press Stop first to end it.", Toast.LENGTH_SHORT).show()
+        if (Core.recording || Core.saving || Core.connected) {
+            Toast.makeText(this, if (Core.connected && !Core.recording && !Core.saving)
+                "The ring stays connected. Press Disconnect to let it go." else "Recording runs on. Press Stop first to end it.",
+                Toast.LENGTH_SHORT).show()
             moveTaskToBack(true)
             return
         }
@@ -200,7 +204,7 @@ class MainActivity : Activity(), CoreListener {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
-        if (bluetoothGranted()) { Core.info("Bluetooth permission granted."); bluetoothOn() }
+        if (bluetoothGranted()) { Core.info("Bluetooth permission granted."); if (bluetoothOn()) autoConnect() }
         else Core.warning("The app needs the Nearby devices (Bluetooth) permission to find the ring. " +
                      "Allow it in Settings > Apps > Ring Recorder > Permissions.")
     }
@@ -219,8 +223,40 @@ class MainActivity : Activity(), CoreListener {
     //================================================================= actions
     private fun busy() = Core.recording || Core.saving || phase != Phase.IDLE
 
+    /** At app start: list the rings paired with this phone and connect them, so Record is ready. */
+    private fun autoConnect() {
+        if (busy() || Core.connected) return
+        for (r in scanner.paired()) if (r.address !in found) addRow(Found(r.address, r.name, null).apply { check = "paired with this phone" })
+        if (found.isEmpty()) {
+            Core.info("No ring is paired with this phone. Put the ring on its charger near the phone and press Scan.")
+            status("No paired ring: press Scan")
+            return
+        }
+        connect()
+    }
+
+    private fun connect() {
+        if (busy() || Core.connected || !ensurePermissions() || !bluetoothOn()) return
+        if (found.isEmpty()) for (r in scanner.paired()) addRow(Found(r.address, r.name, null).apply { check = "paired with this phone" })
+        val refs = selected()
+        if (refs.isEmpty()) { status("No ring selected: press Scan"); return }
+        scanner.stop()
+        Core.connect(this, refs, RingSettings.load(this))
+        status("Connecting...")
+        updateButtons()
+        refreshLoop()
+    }
+
+    private fun disconnect() {
+        if (busy() || !Core.connected) return
+        Core.disconnect(this)
+        status("Disconnected")
+        for (f in found.values) refreshIdle(f)
+        updateButtons()
+    }
+
     private fun scan(seconds: Int) {
-        if (busy() || !ensurePermissions() || !bluetoothOn()) return
+        if (busy() || Core.connected || !ensurePermissions() || !bluetoothOn()) return
         phase = Phase.SCANNING; updateButtons()
         status("Scanning for rings...")
         for (r in scanner.paired()) if (r.address !in found) {
@@ -240,8 +276,8 @@ class MainActivity : Activity(), CoreListener {
                         "and close the QRing app or turn off Bluetooth on any other phone that knows the ring.")
                 status("No ring found")
             } else {
-                Core.info("Found ${found.size} ring(s).")
-                status("${found.size} ring(s) found")
+                Core.info("Found ${found.size} ring(s). Press Connect.")
+                status("${found.size} ring(s) found: press Connect")
             }
         }, seconds * 1000L)
     }
@@ -277,50 +313,31 @@ class MainActivity : Activity(), CoreListener {
 
     private fun selected() = found.values.filter { it.include }.map { RingRef(it.address, it.name) }
 
-    private fun check() {
-        val refs = selected()
-        if (busy() || refs.isEmpty() || !bluetoothOn()) return
-        scanner.stop()
-        phase = Phase.CHECKING; updateButtons()
-        status("Checking ${refs.size} ring(s)...")
-        thread(name = "check") {
-            Thread.sleep(500)
-            val list = Core.check(this, refs)
-            ui.post {
-                for (c in list) found[c.ref.address]?.let { f ->
-                    if (c.error != null) f.check = "failed: ${c.error}"
-                    else {
-                        c.rssi?.let { f.rssi = it }
-                        f.check = "battery ${c.battery ?: "?"}%" + (if (c.charging == true) " charging" else "") + "\n${c.firmware ?: "?"}"
-                        Core.info("${c.ref.name}: firmware ${c.firmware}, hardware ${c.hardware}, battery ${c.battery}%" +
-                             (if (c.charging == true) " (charging)" else "") + ", ${c.rssi} dBm.")
-                    }
-                    refreshIdle(f)
-                }
-                val bad = list.filter { it.error != null }
-                if (bad.isNotEmpty()) Core.warning("Not reachable: ${bad.joinToString { "${it.ref.name} (${it.error})" }}. " +
-                    "Put it on the charger near the phone and close the QRing app.")
-                val low = list.filter { (it.battery ?: 100) < 20 && it.error == null }
-                if (low.isNotEmpty()) Core.warning("Low battery: ${low.joinToString { "${it.ref.name} ${it.battery}%" }}.")
-                phase = Phase.IDLE; updateButtons()
-                status(if (bad.isEmpty()) "Ready" else "Some rings did not answer")
-            }
-        }
-    }
-
+    /** Record: starts the stream at once on the connected rings, or says why it cannot. Never waits for a lift. */
     private fun startRecording() {
-        val refs = selected()
-        if (busy() || refs.isEmpty() || !bluetoothOn()) return
-        scanner.stop()
+        if (busy() || !bluetoothOn()) return
+        if (!Core.connected) {
+            say("The ring is not connected. Press Connect first.")
+            return
+        }
+        val refs = Core.keepers.map { it.ref }
         val run = RingSettings.load(this).also { s -> durationOverride?.let { s.durationS = it }; rateOverride?.let { s.rateHz = it } }
-        //only the selected rings stay on screen
-        for (f in found.values.filter { !it.include }.toList()) found.remove(f.address)
+        val why = Core.start(this, refs, run)
+        if (why != null) { say(why); return }
+        //only the recorded rings stay on screen
+        for (f in found.values.filter { f -> refs.none { it.address == f.address } }.toList()) found.remove(f.address)
         listBox.removeAllViews()
         val keep = found.values.toList(); found.clear()
         keep.forEach { addRow(it) }
-        Core.start(this, refs, run)
-        status("Connecting...")
+        status("Recording...")
         refreshLoop()
+    }
+
+    /** A reason Record did not start: in the log, on the status line and as a short message. */
+    private fun say(why: String) {
+        Core.warning("Not recording: $why")
+        status(why)
+        Toast.makeText(this, why, Toast.LENGTH_LONG).show()
     }
 
     /**
@@ -329,6 +346,7 @@ class MainActivity : Activity(), CoreListener {
      */
     private fun firmwareUpdate(path: String?, sha: String?) {
         if (!BuildConfig.DEBUG || busy()) return
+        if (Core.connected) return Core.warning("OTA: press Disconnect first (the held link would get in the way).")
         val ref = found.values.firstOrNull()?.let { RingRef(it.address, it.name) } ?: scanner.paired().firstOrNull()
             ?: return Core.warning("OTA: no ring listed; press Scan first.")
         val file = java.io.File(path ?: java.io.File(getExternalFilesDir(null), "ota.bin").path)
@@ -371,13 +389,42 @@ class MainActivity : Activity(), CoreListener {
     }
 
     //================================================================= live view
+    private var looping = false
+
     private fun refreshLoop() {
-        if (!(Core.recording || Core.saving)) return
-        refreshLive()
-        ui.postDelayed({ refreshLoop() }, 500)
+        if (looping) return
+        looping = true
+        fun tick() {
+            if (!(Core.recording || Core.saving || Core.connected) || isDestroyed) { looping = false; return }
+            refreshLive()
+            ui.postDelayed({ tick() }, 500)
+        }
+        tick()
+    }
+
+    /** Between recordings: each held ring's state, and what Record would do now. */
+    private fun refreshHeld() {
+        for (k in Core.keepers) {
+            val f = found[k.ref.address] ?: continue
+            f.detail.text = k.describe() + (k.firmware?.let { "\n$it" } ?: "")
+            f.detail.setTextColor(when (k.state) {
+                RingKeeper.State.READY -> Color.rgb(0, 110, 40)
+                RingKeeper.State.ON_CHARGER, RingKeeper.State.UNREACHABLE -> Color.rgb(210, 100, 0)
+                else -> Color.DKGRAY
+            })
+        }
+        val why = Core.notReadyReason(Core.keepers.map { it.ref })
+        status(when {
+            Core.keepers.isEmpty() -> "Disconnected"
+            why == null -> "Ready: press Record"
+            Core.keepers.any { it.state == RingKeeper.State.ON_CHARGER } -> "On the charger: lift it off to record"
+            Core.keepers.any { it.state == RingKeeper.State.UNREACHABLE } -> "Not reachable: touch the ring to its charger"
+            else -> "Connecting..."
+        })
     }
 
     private fun refreshLive() {
+        if (!Core.recording && !Core.saving) { refreshHeld(); return }
         var lift: String? = null
         var wake: String? = null
         for (s in Core.sessions) {
@@ -418,13 +465,14 @@ class MainActivity : Activity(), CoreListener {
     //================================================================= state
     private fun updateButtons() {
         val idle = !busy()
-        btnScan.isEnabled = idle
-        btnCheck.isEnabled = idle && found.values.any { it.include }
-        btnStart.isEnabled = idle && found.values.any { it.include }
+        btnScan.isEnabled = idle && !Core.connected
+        btnConnect.text = if (Core.connected) "Disconnect" else "Connect"
+        btnConnect.isEnabled = idle && (Core.connected || found.values.any { it.include })
+        btnStart.isEnabled = idle && Core.connected
         btnStop.isEnabled = Core.recording
         btnShare.isEnabled = idle && Core.lastFiles.isNotEmpty()
         btnSettings.isEnabled = idle
-        for (f in found.values) f.box.isEnabled = idle
+        for (f in found.values) f.box.isEnabled = idle && !Core.connected
         if (Core.recording || Core.saving) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -435,12 +483,19 @@ class MainActivity : Activity(), CoreListener {
     override fun ringChanged(s: RingSession) {}
     override fun liftNeeded(s: RingSession) { ui.post { refreshLive() } }
     override fun ringSilent(s: RingSession) { ui.post { refreshLive() } }
-    override fun phaseChanged() { ui.post { updateButtons(); if (Core.recording || Core.saving) refreshLoop() } }
+    override fun keeperSilent(k: RingKeeper) { ui.post { refreshLive() } }
+    override fun phaseChanged() { ui.post { updateButtons(); if (Core.recording || Core.saving || Core.connected) refreshLoop() else refreshIdleAll() } }
+
+    private fun refreshIdleAll() {
+        for (f in found.values) refreshIdle(f)
+        if (!Core.connected && phase == Phase.IDLE && statusText.text.startsWith("Ready")) status("Disconnected")
+    }
 
     override fun saved(session: String, files: List<Uri>, ok: Boolean) {
         ui.post {
             refreshLive()
-            status(if (ok) "Saved: Documents/${Core.folder}/$session" else "Saving had problems; see the log")
+            val where = if (ok) "Saved: Documents/${Core.folder}/$session" else "Saving had problems; see the log"
+            if (Core.connected) Toast.makeText(this, where, Toast.LENGTH_LONG).show() else status(where)
             updateButtons()
         }
     }

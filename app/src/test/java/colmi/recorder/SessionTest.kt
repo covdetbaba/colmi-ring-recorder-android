@@ -88,12 +88,24 @@ class FakeRing(@Volatile var charging: Boolean = false, private val periodMs: Lo
         if (System.currentTimeMillis() < awayUntilMs) { Thread.sleep(5); throw LinkLostException("fake: out of reach") }
         if (failConnects > 0) { failConnects--; Thread.sleep(5); throw LinkLostException("fake: no answer") }
         connects++
-        return Link(onPacket, onDown)
+        return Link(onPacket, onDown).also { lastLink = it }
+    }
+
+    @Volatile var lastLink: Link? = null
+    val speeds = CopyOnWriteArrayList<Boolean>()  //every fastLink() call: true = streaming interval
+
+    /** The link drops by itself now (ring out of range), streaming or not. */
+    fun dropNow() {
+        val l = lastLink ?: return
+        atDrop?.invoke()
+        l.connected = false
+        l.onDown()
     }
 
     inner class Link(val onPacket: (ByteArray, Long) -> Unit, val onDown: () -> Unit) : RingTransport {
         @Volatile override var connected = true
         @Volatile var streaming = false
+        override fun fastLink(on: Boolean) { speeds.add(on) }
 
         init {
             thread(isDaemon = true) {

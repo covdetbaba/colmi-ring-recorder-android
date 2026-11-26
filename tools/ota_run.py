@@ -1,8 +1,9 @@
 """
 Flash one firmware image to the ring from the phone (firmware study, debug build), then check it.
     python ota_run.py <image.bin>
-Installs the debug APK, copies the image to the app's folder, closes QRing, scans, checks battery,
-sends the image (SHA-256 gate in the app), waits for the reboot and reads the firmware string again.
+Installs the debug APK, copies the image to the app's folder, closes QRing, lets the app connect the
+ring and read its battery, lets go of the ring, sends the image (SHA-256 gate in the app), waits for the
+reboot and connects again to read the firmware string.
 """
 import hashlib, os, re, subprocess, sys, threading, time
 
@@ -90,15 +91,14 @@ threading.Thread(target=follow, daemon=True).start()
 adb("shell", "am", "force-stop", PKG)
 adb("shell", "am", "start", "-n", ACT)
 time.sleep(2)
-cmd("scan", seconds=6)
-if not wait_for(r"Found \d+ ring", 15): raise SystemExit("no ring found")
-time.sleep(1)
-mark = len(lines)
-cmd("check")
-line = wait_for(r"firmware .* battery|Not reachable", 120, mark)
-if not line or "Not reachable" in line: raise SystemExit("ring not reachable: " + str(line))
+#app 1.6 connects the paired ring by itself when it opens and reports its battery
+line = wait_for(r": battery \d+%|cannot be reached", 120)
+if not line or "cannot be reached" in line: raise SystemExit("ring not reachable: " + str(line))
 batt = re.search(r"battery (\d+)%", line)
 if not batt or int(batt.group(1)) < 40: raise SystemExit("battery too low for a firmware update: " + line)
+mark = len(lines)
+cmd("disconnect")                                 # the held link must not share the ring with the update
+if not wait_for(r"Disconnected ", 30, mark): raise SystemExit("could not let go of the ring")
 time.sleep(2)
 
 say(">>> flashing")
@@ -111,11 +111,7 @@ if not end or "finished" not in end:
 
 say("waiting 25 s for the ring to restart")
 time.sleep(25)
-for attempt in range(1, 7):
-    mark = len(lines)
-    cmd("check")
-    line = wait_for(r"firmware .* battery|Not reachable", 120, mark)
-    say(f"check {attempt}: {line}")
-    if line and "firmware" in line and "Not reachable" not in line:
-        break
-    time.sleep(10)
+mark = len(lines)
+cmd("connect")
+line = wait_for(r"connected, firmware", 300, mark)
+say(f"after the update: {line}")

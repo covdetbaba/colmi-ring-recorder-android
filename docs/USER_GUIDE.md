@@ -1,4 +1,4 @@
-# Ring Recorder user guide (version 1.5)
+# Ring Recorder user guide (version 1.6)
 
 Ring Recorder records the COLMI Ring 2's accelerometer on an Android phone and saves CSV files.
 With stock ring firmware it gets about 1 sample per second. With the patched ring firmware 1.00.99
@@ -14,20 +14,28 @@ With stock ring firmware it gets about 1 sample per second. With the patched rin
 
 ## Record
 
-1. Put the ring on its charger near the phone. Close the QRing app (it competes for the ring).
-2. **Scan.** A ring paired with the phone is listed at once ("paired with this phone"). Other rings
-   appear when they advertise.
-3. **Check rings** (optional): firmware, battery, charging, signal.
-4. **Settings** (button under Start/Stop): sampling rate, duration and the other options below.
+1. Close the QRing app (it competes for the ring) and open Ring Recorder.
+2. The app lists the ring paired with the phone and **connects it by itself**. The ring's line shows
+   `ready`, battery and signal. The top line says **Ready: press Record**.
+   A ring that is not paired: put it on its charger near the phone, press **Scan**, then **Connect**.
+3. **Settings** (button under Record/Stop): sampling rate, duration and the other options below.
    The line next to the button shows the current choice, for example
    `100 Hz · until Stop · Documents/Ring_logs`.
-5. **Start.** The ring does not stream while it charges, so the phone beeps, vibrates and says
-   "Lift COLMI Ring 2 off the charger". Lift it and wear it. Recording starts by itself.
-6. It stops by itself after the set duration, or press **Stop**. The files are saved, then
-   **Share last recording** sends them anywhere.
+4. Wear the ring. Press **Record** whenever you want: the stream starts at once.
+5. It stops by itself after the set duration, or press **Stop**. The files are saved and the ring
+   **stays connected**, so the next Record starts at once too. **Share last recording** sends the
+   files anywhere.
+6. **Disconnect** lets the ring go (for QRing, or at the end of the day).
 
-Recording goes on with the screen off (notification "Ring Recorder is recording"). Several rings
-can record together: tick them all before Start (tested with one ring only).
+Record never waits for you to lift the ring. If the ring is on its charger, Record does not start
+and says "Lift it off, then press Record" (a charging ring will not stream). The ring's line shows
+`on charger: lift it off to record` until you do.
+
+While connected, the app shows the notification "Ring Recorder: ring connected" and keeps the link
+with the screen off. Between recordings it asks the ring for its battery every 5 s at the
+power-saving link speed; that keeps the link in use and costs almost nothing. Recording goes on with
+the screen off (notification "Ring Recorder is recording"). Several rings can record together: tick
+them all before Connect (tested with one ring only).
 
 <img src="images/screen_main.png" width="260" alt="Main screen"> <img src="images/screen_settings.png" width="260" alt="Settings"> <img src="images/screen_rate_choice.png" width="260" alt="Choosing the sampling rate">
 
@@ -101,14 +109,16 @@ Earlier example plots: [100 Hz segment, zoom and spectrum](images/example_100Hz.
 
 ## What the app does for you
 
-- Connects to a paired ring directly by address (no advertising needed).
-- Waits until the ring is off the charger, and asks again if you put it back.
+- Connects to a paired ring directly by address (no advertising needed) when it opens, and keeps it
+  connected between recordings, so the ring never goes silent and Record starts at once.
+- Starts recording only when you press Record, never because the ring was lifted off its charger.
+- If you put the ring on its charger during a recording, it asks you to lift it off and goes on.
 - Sends the start command again if no data come for 4 s.
-- Reconnects by itself if the link drops and keeps writing to the same files.
+- Reconnects by itself if the link drops, while recording (same files) or while waiting.
 - If the ring cannot be reached for 20 s it beeps and says "Touch COLMI Ring 2 to its charger"
-  (repeated every minute). Do that: the app reconnects, asks you to lift it, and goes on. The ring
-  causes this: after a lost link it stops advertising until it touches its charger. With the phone
-  nearby the link rarely drops.
+  (while recording, repeated every minute). Do that: the app reconnects and goes on. The ring causes
+  this: after a lost link it stops advertising until it touches its charger. Keeping the ring
+  connected is what prevents it; with the phone nearby the link rarely drops.
 
 ## Limits (the ring, not the app)
 
@@ -117,8 +127,15 @@ Earlier example plots: [100 Hz segment, zoom and spectrum](images/example_100Hz.
 - 8192 counts per g (+-4 g), checked against gravity (|a| = 1.006 g at rest). A 6-position
   calibration would give the scale and offset per axis.
 
-## Phone tests (2026-11-25, Galaxy A26, Android 16)
+## Phone tests (2026-11-25 and 26, Galaxy A26, Android 16)
 
+- Held link (1.6, firmware 1.00.99, 100 Hz): the app connected the ring in 0.25 s when it opened and
+  held it for 27 minutes (21 on the charger, 6 worn) with one connection in all and no drop. Record
+  on the charger was refused with "Lift it off, then press Record"; lifting it started nothing.
+  Record 1 (worn): 1994 samples in 20 s, 0 missed, no new connection. Then 5 minutes idle, still
+  connected. Record 2: 2031 samples in 20 s, one segment at 99.735 Hz, 0 missed, no gap over 11 ms,
+  no new connection. The first sample comes about 1.4 s after Record (the first ticks still carry
+  the ring's own chip setup and are left out).
 - Stock firmware: 60 s, 61 samples, median gap 986 ms, no drops, 46 different readings while moving.
 - Screen off and forced Doze: 20 samples in every 20 s, no loss.
 - Bluetooth switched off for 10 s mid-recording: the drop was seen at once, the "touch to charger"

@@ -17,7 +17,7 @@ The app is plain Kotlin with no third-party libraries (JUnit for the JVM tests o
 Set the SDK path in `local.properties` (`sdk.dir=...`; Android Studio writes it) or `ANDROID_HOME`.
 
 ```powershell
-.\gradlew testDebugUnitTest        # 37 JVM tests
+.\gradlew testDebugUnitTest        # 45 JVM tests
 .\gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk (has the USB test hook)
 .\gradlew assembleRelease          # app/build/outputs/apk/release/app-release.apk
 ```
@@ -46,27 +46,37 @@ release key, so its release APK is unsigned.
 | File | Role |
 |---|---|
 | `Protocol.kt` | Pure Kotlin, no Android: packet builder and checksum, `BATTERY`, `RAW_ON`/`rawOn(rate)`, `RAW_OFF`, `RATE_CODES`, packing (`Layout.INT16` / `R02`), `parse()` into `Reply` types (`Battery`, `Accel`, `AccelPair`, `Ppg`, `Spo2`, `Refused`, `Other`, `Bad`), tilt (`Motion`), ring name prefixes. |
-| `Link.kt` | `RingRef`, `RingTransport` (write, readText, rssi, close) and `TransportFactory` interfaces, so sessions can run on a fake ring in tests. UUIDs. |
-| `Ble.kt` | `BleRingLink` (one GATT connection; GATT operations serialized; fails fast when Bluetooth is off; `open()` polls a cancel flag; MTU 247; high connection priority after notifications are on), `BleFactory`, `RingScanner` (scan by name prefix, plus `paired()` for bonded rings). |
-| `RingSession.kt` | One thread per ring: connect, battery and charger wait, start command, watchdog, reconnect, packet handling, tick grouping, de-duplication, dropping wake/foreign samples, counters. `RingFiles` writes accel/optical/packets.csv live and re-times samples at Stop (`retime`). `Timing` holds all time limits. |
-| `Core.kt` | App-wide singleton: `check()`, `start()`, duration watch, `stop()` (re-time, info.txt, log.txt, export), alerts, `recoverLeftovers()`. |
-| `RecordingService.kt` | Foreground service (type connectedDevice) with a partial wake lock and the progress notification. |
+| `Link.kt` | `RingRef`, `RingTransport` (write, readText, rssi, fastLink, close) and `TransportFactory` interfaces, so sessions can run on a fake ring in tests. UUIDs. |
+| `Ble.kt` | `BleRingLink` (one GATT connection; GATT operations serialized; fails fast when Bluetooth is off; `open()` polls a cancel flag; MTU 247; high connection priority after notifications are on; `fastLink(false)` = low-power priority), `BleFactory`, `RingScanner` (scan by name prefix, plus `paired()` for bonded rings). |
+| `Hold.kt` | Holding the ring between recordings. `RingKeeper`: one thread per ring that connects, asks for the battery every 5 s (2 s on the charger) at the low-power link speed, reconnects after a drop, alerts when the ring goes silent, and hands its link over at Record (`handOver`) and takes it back at Stop (`start(given)`). `Relay`: a link whose packet/drop handlers can move to a new owner. `HandoverFactory`: gives a recording the held link on its first connect, then connects as usual. |
+| `RingSession.kt` | One thread per ring and recording: connect, battery and charger wait (only after a mid-recording charger touch), start command, watchdog, reconnect, packet handling, tick grouping, de-duplication, dropping wake/foreign samples, counters; at Stop gives the open link to `keepLink`. `RingFiles` writes accel/optical/packets.csv live and re-times samples at Stop (`retime`). `Timing` holds all time limits. |
+| `Core.kt` | App-wide singleton: `connect()`, `disconnect()`, `notReadyReason()`, `start()` (refuses unless every held ring is ready), duration watch, `stop()` (re-time, info.txt, log.txt, export, keepers hold the rings again), alerts, `recoverLeftovers()`. |
+| `RecordingService.kt` | Foreground service (type connectedDevice) while a ring is held or recording; partial wake lock only while recording (`setAwake`); notification text. |
 | `Storage.kt` | Export to `Documents/<folder>/...` through MediaStore. |
 | `Settings.kt` | `RingSettings` (SharedPreferences `ring_settings`): rate, duration, folder, file toggles, alerts, watchdog, charger alert, packing, counts per g. |
 | `SettingsActivity.kt` | The Settings screen (built in code, no XML layouts). |
-| `MainActivity.kt` | Main screen: Scan, Check rings, Start, Stop, Settings, Share last recording, ring list, live values, log. Debug-only USB test hook. |
+| `MainActivity.kt` | Main screen: Scan, Connect/Disconnect, Record, Stop, Settings, Share last recording, ring list (held state or live values), log. Connects the paired rings when it opens. Debug-only USB test hook. |
 | `Ota.kt` | `OtaFlasher`: firmware update over BLE, debug builds only ([PROTOCOL.md](PROTOCOL.md#firmware-update-ota)). |
 
 ## How a recording works
 
-1. **Connect.** Bonded rings are listed without a scan and connected by address. Connect attempts
+1. **Connect (held link).** When the app opens, bonded rings are listed without a scan and a
+   `RingKeeper` per ring connects by address and holds the link until Disconnect. Connect attempts
    alternate between a direct connect (25 s) and an auto-connect that waits for the ring to
-   advertise (60 s), with a 2 s pause after a failure. Direct connects to several rings run one at a
-   time (Android fails parallel direct connects with status 133). Stop cancels a connect in progress.
-2. **Charger.** The battery reply (`03`) carries a charging flag. While charging, the ring refuses
-   the stream, so the session shows "ON CHARGER: lift it off", alerts once, and polls every 2 s.
-3. **Start.** `A1 04 <rate code>`. The firmware and hardware strings pick the packing and whether
-   the rate code is obeyed (`_1.00.99_`).
+   advertise (60 s), with a growing pause after a failure. Direct connects to several rings run one
+   at a time (Android fails parallel direct connects with status 133). While held, the keeper asks
+   for the battery every 5 s (2 s while charging) at the low-power connection interval: the reply's
+   charging flag decides between `ready` and `on charger`. A drop is reconnected at once; 20 s
+   unreachable gives the "touch it to its charger" alert. Why hold it: after a lost link the ring
+   stops advertising until it touches its charger, so a ring that stays connected never goes silent.
+2. **Record.** `Core.start` refuses (and says why) unless every held ring is `ready`: on the charger,
+   connecting or unreachable means no recording. It never waits for a lift. Each keeper hands its
+   open link to a new `RingSession` through `HandoverFactory`, so the stream starts without a
+   reconnect. The session asks for the fast connection interval.
+3. **Start command.** `A1 04 <rate code>`. The firmware and hardware strings pick the packing and
+   whether the rate code is obeyed (`_1.00.99_`). If the ring is put on its charger during a
+   recording, it refuses the stream; the session shows "ON CHARGER: lift it off", alerts once,
+   polls every 2 s and goes on when lifted.
 4. **Watchdog.** No data for 4 s: send the start command again.
 5. **Packets.** Every packet goes to packets.csv. Accelerometer packets from patched firmware carry
    two samples and their buffer slot. Packets that arrive within 80 ms of each other form one
@@ -81,7 +91,8 @@ release key, so its release APK is unsigned.
    cannot be reached for 20 s, alert "touch it to its charger" (every 60 s).
 8. **Duration.** Counted as seconds of data, so dropouts do not shorten a recording; the app gives
    up 300 s after the set length if a ring never comes back.
-9. **Stop.** `A1 02`, close files, then `RingFiles.retime`: split the samples into segments at
+9. **Stop.** `A1 02`, the open link goes back to the keeper (low-power interval, battery polls
+   again; a ring whose link was down is reconnected), close files, then `RingFiles.retime`: split the samples into segments at
    arrival pauses over 1.3 s and at `seq` jumps; per segment fit the line
    `arrival = a + seq / rate` to the lower edge of the arrival times (Bluetooth only ever delays a
    packet), keep the rate if it lies within 0.8-1.28 x nominal, and give the samples evenly spaced
@@ -92,7 +103,7 @@ release key, so its release APK is unsigned.
 
 ## Tests
 
-37 JVM tests in `app/src/test/java/colmi/recorder/`, run with `.\gradlew testDebugUnitTest`.
+45 JVM tests in `app/src/test/java/colmi/recorder/`, run with `.\gradlew testDebugUnitTest`.
 
 - `ProtocolTest` (15): checksums, start packets with rate codes, battery, refused, bad checksum,
   RT12 readings against gravity, R02 12-bit decode with the sign fixed, PPG/SpO2, Stage A/A2/B pair
@@ -105,6 +116,12 @@ release key, so its release APK is unsigned.
   toggles and scale override, de-duplication and missed counts, wake bursts left out, 100 Hz with
   foreign ticks, B3 at the requested 25 Hz, older Stage B firmware staying at 100 Hz, re-timing
   accuracy, Stop while waiting on the charger.
+- `HoldTest` (8): the keeper holds the link and polls the battery without starting the stream, at
+  the low-power interval; on the charger Record has a reason and lifting starts nothing; Record uses
+  the held link and gets it back at Stop, twice, with one connection in all; a drop during a
+  recording still ends with the ring held; the keeper reconnects after a drop; a silent ring gives
+  one charger alert and comes back; a handover while still connecting lets the recording connect; Record
+  right after the ring is put on its charger is refused (the keeper asks the ring at once).
 - `OtaTest` (3): CRC-16/MODBUS test vector and frame layout.
 
 ## Testing on a phone (debug build, USB)
@@ -113,27 +130,32 @@ The debug build has an intent hook (logcat tag `RING`):
 
 ```powershell
 adb shell am start -n colmi.recorder/.MainActivity --es cmd scan --es seconds 12
-adb shell am start -n colmi.recorder/.MainActivity --es cmd check
-adb shell am start -n colmi.recorder/.MainActivity --es cmd start --es duration 30 --es rate 50
+adb shell am start -n colmi.recorder/.MainActivity --es cmd connect
+adb shell am start -n colmi.recorder/.MainActivity --es cmd record --es duration 30 --es rate 50
 adb shell am start -n colmi.recorder/.MainActivity --es cmd stop
+adb shell am start -n colmi.recorder/.MainActivity --es cmd disconnect
 ```
 
+The app also connects the paired ring by itself when it opens. `check` and `start` are kept as
+old names for `connect` and `record`.
+
 `duration` and `rate` apply to that run only; they are not saved. `cmd ota` flashes firmware
-(see [FIRMWARE.md](FIRMWARE.md)). Release builds ignore all of this.
+(see [FIRMWARE.md](FIRMWARE.md)); it needs `disconnect` first, so the held link does not share the
+ring with the update. Release builds ignore all of this.
 
 Scripts in `tools/` (Python 3, standard library; they find adb through `ADB`, `local.properties`,
 `ANDROID_HOME` or PATH):
 
 | Script | What it does |
 |---|---|
-| `phone_run.py [secs] [--rate=HZ] [--no-install]` | Installs the debug APK, grants permissions, closes QRing, scans, checks, records N s of data, pulls the session to `phone_runs/` and prints a summary with the segment rates from info.txt. |
+| `phone_run.py [secs] [--rate=HZ] [--repeat=N] [--gap=S] [--lift-wait=S] [--no-install]` | Installs the debug APK, grants permissions, closes QRing, opens the app (it connects the ring), waits until the ring is off its charger, presses Record for N s of data, pulls the session to `phone_runs/` and prints a summary with the segment rates from info.txt and the number of new Bluetooth connections (0 = Record used the held link). `--repeat` records again on the same link after S s; `--lift-wait` = how long to wait for the lift (default 600 s; the phone may be unplugged meanwhile). |
 | `phone_stress.py [secs]` | Like phone_run, plus screen off, forced Doze and a 10 s Bluetooth cut, then checks the files. |
-| `ota_run.py <image.bin>` | Flashes a firmware image from the phone and reads the firmware string after the reboot. |
+| `ota_run.py <image.bin>` | Lets the app connect and read the battery, disconnects, flashes a firmware image from the phone and connects again to read the firmware string after the reboot. |
 | `plot_rates.py <out.png> <session folders...>` | One figure with 2 s of each recording (needs matplotlib). |
 
 ## Version history
 
-All dates 2026-11-25 unless noted.
+All dates 2026-11-25 unless noted; 1.6 is 2026-11-26.
 
 | Version | Changes |
 |---|---|
@@ -143,6 +165,7 @@ All dates 2026-11-25 unless noted.
 | 1.3 | Patched firmware Stage A/A2 (25 Hz): pair packets, slot de-duplication, missed count, chip axes, columns seq/slot/rx_t_s, re-timing at Stop, wake-burst removal. 31 tests. |
 | 1.4 | Stage B (100 Hz): `A1 16/17`, settling samples, high connection priority. 34 tests. |
 | 1.5 | Sampling rate in Settings (12.5/25/50/100 Hz) for firmware 1.00.99; info.txt wording per firmware; 12.5 Hz written correctly. 37 tests. |
+| 1.6 | The ring stays connected between recordings (`RingKeeper`, Connect/Disconnect; the app connects the paired ring when it opens), so it never goes silent. Record starts the stream at once on the held link and never waits for a lift off the charger: on the charger it says why and does nothing. Stop gives the link back. Check rings removed (the ring line shows firmware, battery, charger and signal). Wake lock only while recording. 45 tests. |
 
 ## Ideas for later
 

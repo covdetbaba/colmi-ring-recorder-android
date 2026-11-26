@@ -27,7 +27,9 @@ notifications are on, `CONNECTION_PRIORITY_HIGH` (needed for the 100 Hz stream).
   (`connectGatt` on the bonded device: about 0.2 s, about -60 to -75 dBm on the phone).
 - Close QRing before recording. It competes for the command channel.
 - After an abrupt link loss the ring stops advertising and does not take new connections until it
-  touches its charger. Touching the charger for a moment brings it back in about 2 s.
+  touches its charger. Touching the charger for a moment brings it back in about 2 s. That is why the
+  app (1.6) holds the link from the moment it opens until Disconnect, polling the battery every 5 s
+  at the low-power connection interval: a ring that never loses its link never goes silent.
 - Unpaired, the ring advertised only while on its charger, about every 6 s, at -93 to -97 dBm on a PC.
 
 ## Command packets
@@ -41,8 +43,9 @@ Every packet in both directions is 16 bytes: `[command, 14 data bytes, checksum]
 | Raw sensor stream on | `A1 04` (stock) or `A1 04 <rate code>` (patched 1.00.99) | stream below, or `A1 FF` |
 | Raw sensor stream off | `A1 02` | none |
 
-`A1 FF` means refused. The ring refuses the raw stream while it is charging, so the app waits until
-the battery reply says "not charging" (ring lifted off the charger) and only then sends `A1 04`.
+`A1 FF` means refused. The ring refuses the raw stream while it is charging, so the app sends
+`A1 04` only when the battery reply says "not charging". Since 1.6, Record on a charging ring does
+not start at all (the app says why); only a ring put on its charger during a recording is waited for.
 
 ## Stock stream (firmware 1.00.02): about one packet set per second
 

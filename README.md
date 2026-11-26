@@ -5,9 +5,9 @@ files, built for measuring human motion and vibration while walking. It comes wi
 study that raises the ring's accelerometer stream from 1 sample per second to a rate the app
 chooses: 12.5, 25, 50 or 100 Hz.
 
-| Part | State (2026-11-25) |
+| Part | State (2026-11-26) |
 |---|---|
-| Android app | version 1.5, 37 JVM tests, tested on a Samsung Galaxy A26 (Android 16) |
+| Android app | version 1.6, 45 JVM tests, tested on a Samsung Galaxy A26 (Android 16) |
 | Ring firmware | patched `RT12CR2_1.00.99` (Stage B3) on the test ring; stock-code recovery image `1.01.00` |
 | Measured rates | 12.505 / 24.992 / 49.987 / 99.907 Hz for 12.5 / 25 / 50 / 100 Hz, 0 samples missed |
 
@@ -17,8 +17,11 @@ chooses: 12.5, 25, 50 or 100 Hz.
 
 - Finds the ring even when QRing has paired it with the phone (a paired ring is kept connected by
   Android and stops advertising; the app connects to it by address).
-- Waits until the ring is lifted off its charger, starts the stream, restarts it if it stalls,
-  reconnects after a drop and asks you to touch the ring to its charger when the ring goes silent.
+- Connects the ring when the app opens and keeps it connected between recordings, so the ring never
+  goes silent. Record starts the stream at once; it never waits for the ring to come off its
+  charger (on the charger it says so and does nothing).
+- Restarts a stalled stream, reconnects after a drop and asks you to touch the ring to its charger
+  if the ring goes silent anyway.
 - Records for a set number of seconds of data, or until Stop, with the screen off.
 - Writes `accel.csv` (g, |a|, roll, pitch, raw counts, sample number, buffer slot, arrival time),
   optional `optical.csv` and `packets.csv`, `info.txt` and `log.txt` to `Documents/Ring_logs/...`.
@@ -40,7 +43,7 @@ chooses: 12.5, 25, 50 or 100 Hz.
 Needs JDK 17 and the Android SDK (platform 34). The Gradle wrapper fetches Gradle 8.9.
 
 ```powershell
-.\gradlew testDebugUnitTest      # 37 JVM tests
+.\gradlew testDebugUnitTest      # 45 JVM tests
 .\gradlew assembleRelease        # app/build/outputs/apk/release/
 ```
 
@@ -52,7 +55,7 @@ tested by GitHub Actions ([.github/workflows/android.yml](.github/workflows/andr
 
 ```
 app/                      Android app (Kotlin, no third-party libraries)
-  src/main/java/colmi/recorder/   Protocol, Ble, RingSession, Core, Settings, UI, OTA
+  src/main/java/colmi/recorder/   Protocol, Ble, Hold (held link), RingSession, Core, Settings, UI, OTA
   src/test/java/colmi/recorder/   JVM tests with a simulated ring
 tools/                    phone_run.py, phone_stress.py, ota_run.py (adb test drivers), plot_rates.py
 firmware/                 patch builders (stage_*.py), Thumb assembler, disassembly helpers
