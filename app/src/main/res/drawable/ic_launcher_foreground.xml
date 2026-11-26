@@ -2,9 +2,14 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- a ring seen at an angle, with one trace through it -->
-    <path android:strokeColor="#E8C46A" android:strokeWidth="6" android:fillColor="#00000000"
-        android:pathData="M54,36 C68,36 78,44 78,54 C78,64 68,72 54,72 C40,72 30,64 30,54 C30,44 40,36 54,36 Z" />
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="3.5" android:strokeLineCap="round"
-        android:pathData="M36,54 L44,54 L48,46 L54,62 L59,50 L63,54 L72,54" />
+    <!-- soft halo, the ring, a trace through it and a record dot -->
+    <path android:strokeColor="#333DDBB4" android:strokeWidth="11" android:fillColor="#00000000"
+        android:pathData="M54,33 A21,21 0 1,1 53.99,33 Z" />
+    <path android:strokeColor="#FF3DDBB4" android:strokeWidth="5.5" android:fillColor="#00000000"
+        android:pathData="M54,33 A21,21 0 1,1 53.99,33 Z" />
+    <path android:strokeColor="#FFE9EDF3" android:strokeWidth="3.2" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M28,54 L39,54 L44,45 L50,64 L56,46 L61,58 L65,54 L80,54" />
+    <path android:fillColor="#FFFF4D5E"
+        android:pathData="M74,33 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
 </vector>

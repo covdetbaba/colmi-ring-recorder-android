@@ -1,4 +1,4 @@
-# Ring Recorder user guide (version 1.6)
+# Ring Recorder user guide (version 1.7)
 
 Ring Recorder records the COLMI Ring 2's accelerometer on an Android phone and saves CSV files.
 With stock ring firmware it gets about 1 sample per second. With the patched ring firmware 1.00.99
@@ -15,21 +15,35 @@ With stock ring firmware it gets about 1 sample per second. With the patched rin
 ## Record
 
 1. Close the QRing app (it competes for the ring) and open Ring Recorder.
-2. The app lists the ring paired with the phone and **connects it by itself**. The ring's line shows
-   `ready`, battery and signal. The top line says **Ready: press Record**.
+2. The app lists the ring paired with the phone and **connects it by itself**. The ring's card shows
+   a circle in the ring's state colour with the battery in the middle, a state label, the signal and
+   the firmware. The line under the title says **Ready: press Record**.
    A ring that is not paired: put it on its charger near the phone, press **Scan**, then **Connect**.
-3. **Settings** (button under Record/Stop): sampling rate, duration and the other options below.
-   The line next to the button shows the current choice, for example
-   `100 Hz · until Stop · Documents/Ring_logs`.
-4. Wear the ring. Press **Record** whenever you want: the stream starts at once.
-5. It stops by itself after the set duration, or press **Stop**. The files are saved and the ring
-   **stays connected**, so the next Record starts at once too. **Share last recording** sends the
-   files anywhere.
+3. **Settings**: the round sliders button at the top right, or tap any of the chips under the Record
+   button (`100 Hz`, `until Stop`, `Ring_logs`): sampling rate, duration and the options below.
+4. Wear the ring. Tap the big **red dot** whenever you want: the stream starts at once.
+5. While recording, the button shows a **red square**, with the time and the live signal (x, y, z
+   over the last 5 s, the sample count, the measured rate, missed samples and |a|) below it.
+   Recording stops by itself after the set duration, or tap the square. The files are saved and the
+   ring **stays connected**, so the next recording starts at once too. **Share last recording**
+   sends the files anywhere.
 6. **Disconnect** lets the ring go (for QRing, or at the end of the day).
 
+| Circle | Label | Meaning |
+|---|---|---|
+| mint, glowing | READY | connected and off the charger: tap Record |
+| amber | ON CHARGER | a charging ring will not stream: lift it off |
+| blue, turning | CONNECTING / SAVING | wait a moment |
+| red, dashed | NOT REACHABLE | touch the ring to its charger for a moment; the app reconnects |
+| red, breathing | RECORDING | data are coming in |
+| grey | PAIRED / FOUND | listed but not connected: press Connect |
+
 Record never waits for you to lift the ring. If the ring is on its charger, Record does not start
-and says "Lift it off, then press Record" (a charging ring will not stream). The ring's line shows
-`on charger: lift it off to record` until you do.
+and says "Lift it off, then press Record". The Record button stays dim and its label says
+"Lift the ring off its charger" until you do.
+
+The **Activity** card at the bottom shows the last lines of the log; **Show all** opens the whole
+log for this session.
 
 While connected, the app shows the notification "Ring Recorder: ring connected" and keeps the link
 with the screen off. Between recordings it asks the ring for its battery every 5 s at the
@@ -37,13 +51,13 @@ power-saving link speed; that keeps the link in use and costs almost nothing. Re
 the screen off (notification "Ring Recorder is recording"). Several rings can record together: tick
 them all before Connect (tested with one ring only).
 
-<img src="images/screen_main.png" width="260" alt="Main screen"> <img src="images/screen_settings.png" width="260" alt="Settings"> <img src="images/screen_rate_choice.png" width="260" alt="Choosing the sampling rate">
+<img src="images/screen_main.png" width="260" alt="Ready to record"> <img src="images/screen_recording.png" width="260" alt="Recording with the live signal"> <img src="images/screen_settings.png" width="260" alt="Settings">
 
 ## Settings
 
 | Setting | Meaning |
 |---|---|
-| Sampling rate | 12.5, 25, 50 or 100 Hz (default 100). Sent to the ring with Start. Needs ring firmware 1.00.99. Older patched firmware: 1.00.95/1.00.97 always 100 Hz, 1.00.93 25 Hz. Stock firmware: about 1 Hz whatever you choose. The rate measured from the data is in each recording's info.txt. |
+| Sampling rate | 12.5, 25, 50 or 100 Hz (default 100). Sent to the ring with Record. Needs ring firmware 1.00.99. Older patched firmware: 1.00.95/1.00.97 always 100 Hz, 1.00.93 25 Hz. Stock firmware: about 1 Hz whatever you choose. The rate measured from the data is in each recording's info.txt. |
 | Duration (s) | Seconds of data, not counting dropouts. 0 records until Stop. If the ring never comes back, the app gives up 5 minutes after the set length. |
 | Save folder | Inside Documents. Default `Ring_logs`. |
 | Files | accel.csv always; optical.csv (raw PPG and SpO2) and packets.csv (every packet as hex) can be switched off. |
@@ -72,7 +86,7 @@ Files go to `Documents/<save folder>/<date_time>/<ring>_<last 4 of address>/`:
 - `x_g, y_g, z_g`: acceleration in g along the accelerometer chip's axes. `mag_g` = |a|.
 - `roll_deg, pitch_deg`: tilt from gravity, only right when `still` = 1 (|a| within 0.1 g of 1 g).
   The ring has no gyroscope, so there is no yaw (heading).
-- `t_s`: sample time from Start. With patched firmware the samples are evenly spaced inside each
+- `t_s`: sample time from Record. With patched firmware the samples are evenly spaced inside each
   segment at that segment's measured rate (fitted to the packet arrival times at Stop). With stock
   firmware it is the arrival time.
 - `seq`: sample number; it jumps where samples were missed. `slot`: position in the ring's buffer
@@ -95,7 +109,7 @@ Tested on the ring, 30 s each, 0 samples missed at every rate:
 
 <img src="images/example_rates.png" width="720" alt="Two seconds of data at each rate">
 
-- The first few ticks after Start are left out: the chip still has the ring's own setup.
+- The first few ticks after Record are left out: the chip still has the ring's own setup.
 - While the ring moves, its own firmware changes the chip setup now and then. The ring marks those
   packets, and the app drops them plus 3 settling samples and starts a new segment. At 100 Hz with
   motion this is about 5 % of the samples. info.txt lists each segment and its rate.

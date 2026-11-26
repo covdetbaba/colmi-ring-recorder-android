@@ -2,115 +2,127 @@ package colmi.recorder
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.CheckBox
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
-/** Recording settings, laid out like TSS-3 Recorder's. */
+/** Recording settings: cards of choices in the app's dark look. */
 class SettingsActivity : Activity() {
 
+    private lateinit var kit: Kit
     private lateinit var s: RingSettings
+    private lateinit var rate: Segmented
     private lateinit var editDuration: EditText
     private lateinit var editFolder: EditText
-    private lateinit var boxOptical: CheckBox
-    private lateinit var boxPackets: CheckBox
-    private lateinit var boxAlerts: CheckBox
+    private lateinit var swOptical: Switch
+    private lateinit var swPackets: Switch
+    private lateinit var swAlerts: Switch
     private lateinit var editWatchdog: EditText
     private lateinit var editSilent: EditText
-    private lateinit var spinLayout: Spinner
-    private lateinit var spinRate: Spinner
-    private val rates = Protocol.RATE_CODES.keys.toList()
+    private lateinit var packing: Segmented
     private lateinit var editCounts: EditText
+    private val rates = Protocol.RATE_CODES.keys.toList()
     private val layouts = listOf("auto", "int16", "r02")
-    private val layoutNames = listOf("Auto (from the ring's firmware)", "int16 (COLMI Ring 2, RT12)", "12-bit (R02)")
-    private val dp by lazy { resources.displayMetrics.density }
-    private fun px(v: Int) = (v * dp).toInt()
+    private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+    private val match = ViewGroup.LayoutParams.MATCH_PARENT
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "Recording settings"
+        kit = Kit(this)
         s = RingSettings.load(this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(10), px(14), px(14)) }
+        val px = { v: Number -> kit.px(v) }
+        val root = kit.column().apply { setPadding(px(16), px(14), px(16), px(28)) }
 
-        root.addView(heading("Recording"))
-        spinRate = Spinner(this).apply {
-            adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_item, rates.map { "${RingSettings.fmt(it)} Hz" })
-                .also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-            setSelection(maxOf(0, rates.indexOf(s.rateHz)), false)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        root.addView(field("Sampling rate", spinRate,
-            "Sent to the ring at Start. Needs the patched ring firmware 1.00.99. The chip's filter passes up to a " +
-            "quarter of the rate (100 Hz: 25 Hz). Older firmware: 1.00.95/1.00.97 always 100 Hz, 1.00.93 25 Hz, " +
-            "stock 1 Hz. The rate measured from the data is in each recording's info.txt."))
-        editDuration = number(RingSettings.fmt(s.durationS), true)
-        root.addView(field("Duration (s)", editDuration, "Seconds of data, not counting dropouts. 0 records until you press Stop."))
-        editFolder = EditText(this).apply { setText(s.folder); setSingleLine(); layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
-        root.addView(field("Save folder  Documents/", editFolder, null))
+        //header
+        val header = kit.row()
+        header.addView(IconView(this, kit, IconView.Kind.BACK).apply { setOnClickListener { finish() } },
+            LinearLayout.LayoutParams(px(46), px(46)))
+        header.addView(kit.text(24f, Pal.TEXT, "sans-serif-medium").apply { text = "Settings"; setPadding(px(14), 0, 0, 0) })
+        root.addView(header)
+        root.addView(kit.gap(18))
 
-        root.addView(heading("Files"))
-        root.addView(check("accel.csv (always)", true, false))
-        boxOptical = check("optical.csv: raw PPG and SpO2 values", s.saveOptical, true)
-        root.addView(boxOptical)
-        boxPackets = check("packets.csv: every packet as hex, for checking", s.savePackets, true)
-        root.addView(boxPackets)
-
-        root.addView(heading("Ring handling"))
-        boxAlerts = check("Beep and vibrate when the ring must be lifted or touched to its charger", s.alerts, true)
-        root.addView(boxAlerts)
-        editWatchdog = number(RingSettings.fmt(s.watchdogS), true)
-        root.addView(field("Restart stream after (s)", editWatchdog, "No data for this long: send the start command again (2 to 60)."))
-        editSilent = number(RingSettings.fmt(s.silentAlertS), true)
-        root.addView(field("Charger alert after (s)", editSilent, "Ring unreachable this long: ask to touch it to its charger (5 to 600)."))
-
-        root.addView(heading("Decoding"))
-        spinLayout = Spinner(this).apply {
-            adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_item, layoutNames)
-                .also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-            setSelection(maxOf(0, layouts.indexOf(s.layout)), false)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        root.addView(field("Accelerometer packing", spinLayout, null))
-        editCounts = number(if (s.countsPerG > 0) RingSettings.fmt(s.countsPerG) else "", true).apply { hint = "auto" }
-        root.addView(field("Counts per g", editCounts, "Leave empty for 8192 (RT12) or 512 (R02). Change only after a calibration."))
-
-        root.addView(LinearLayout(this).apply {
-            setPadding(0, px(16), 0, 0)
-            addView(Button(this@SettingsActivity).apply {
-                text = "Defaults"; isAllCaps = false; setOnClickListener { defaults() }
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            addView(Button(this@SettingsActivity).apply {
-                text = "Cancel"; isAllCaps = false; setOnClickListener { finish() }
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            addView(Button(this@SettingsActivity).apply {
-                text = "Save"; isAllCaps = false; setOnClickListener { save() }
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
+        //sampling rate
+        root.addView(kit.card().apply {
+            addView(title("Sampling rate"))
+            rate = Segmented(this@SettingsActivity, kit, rates.map { RingSettings.fmt(it) + " Hz" }, maxOf(0, rates.indexOf(s.rateHz)))
+            addView(rate, LinearLayout.LayoutParams(match, wrap).apply { topMargin = px(12) })
+            addView(help("Sent to the ring at Record; needs the patched ring firmware 1.00.99. The chip passes motion " +
+                "up to a quarter of the rate: 100 Hz keeps up to 25 Hz. Older firmware: 1.00.95/97 always 100 Hz, " +
+                "1.00.93 25 Hz, stock about 1 Hz. The measured rate is in each recording's info.txt."))
         })
-        setContentView(ScrollView(this).apply { addView(root) })
+
+        //recording
+        root.addView(kit.card().apply {
+            addView(title("Recording"))
+            editDuration = kit.input(RingSettings.fmt(s.durationS), true)
+            addView(field("Duration", editDuration, "s"))
+            val presets = kit.row().apply { setPadding(0, px(10), 0, 0) }
+            for ((i, p) in listOf(0.0 to "until Stop", 30.0 to "30 s", 60.0 to "1 min", 300.0 to "5 min").withIndex())
+                presets.addView(kit.tagChip(p.second) { editDuration.setText(RingSettings.fmt(p.first)) },
+                    LinearLayout.LayoutParams(wrap, wrap).apply { if (i > 0) marginStart = px(8) })
+            addView(presets)
+            addView(help("Seconds of data, not counting dropouts. 0 records until you press Stop."))
+            editFolder = kit.input(s.folder, false)
+            addView(field("Save to", editFolder, null, "Documents/"))
+        })
+
+        //files
+        root.addView(kit.card().apply {
+            addView(title("Files"))
+            addView(toggle("accel.csv", "Always written: acceleration, tilt, timing", true, false).parent as View)
+            swOptical = toggle("optical.csv", "Raw PPG and SpO2 values (stock firmware only)", s.saveOptical, true)
+            addView(swOptical.parent as View)
+            swPackets = toggle("packets.csv", "Every packet as hex, for checking", s.savePackets, true)
+            addView(swPackets.parent as View)
+        })
+
+        //ring handling
+        root.addView(kit.card().apply {
+            addView(title("Ring handling"))
+            swAlerts = toggle("Beep and vibrate", "When the ring must be lifted off or touched to its charger", s.alerts, true)
+            addView(swAlerts.parent as View)
+            editWatchdog = kit.input(RingSettings.fmt(s.watchdogS), true)
+            addView(field("Restart stream after", editWatchdog, "s"))
+            addView(help("No data for this long: send the start command again (2 to 60 s)."))
+            editSilent = kit.input(RingSettings.fmt(s.silentAlertS), true)
+            addView(field("Charger alert after", editSilent, "s"))
+            addView(help("Ring unreachable this long: ask to touch it to its charger (5 to 600 s)."))
+        })
+
+        //decoding
+        root.addView(kit.card().apply {
+            addView(title("Decoding"))
+            packing = Segmented(this@SettingsActivity, kit, listOf("Auto", "int16", "12-bit"), maxOf(0, layouts.indexOf(s.layout)))
+            addView(packing, LinearLayout.LayoutParams(match, wrap).apply { topMargin = px(12) })
+            addView(help("Auto reads the packing from the ring's firmware: int16 for the COLMI Ring 2 (RT12), 12-bit for the R02."))
+            editCounts = kit.input(if (s.countsPerG > 0) RingSettings.fmt(s.countsPerG) else "", true).apply { hint = "auto" }
+            addView(field("Counts per g", editCounts, null))
+            addView(help("Empty = 8192 (RT12) or 512 (R02). Change only after a calibration."))
+        })
+
+        //buttons
+        val buttons = kit.row().apply { setPadding(0, px(6), 0, 0) }
+        buttons.addView(kit.weighted(kit.pill("Defaults") { defaults() }, 10))
+        buttons.addView(kit.weighted(kit.pill("Save", Pal.MINT, filled = true) { save() }))
+        root.addView(buttons, LinearLayout.LayoutParams(match, wrap))
+
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
     }
 
     private fun defaults() {
         val d = RingSettings()
-        spinRate.setSelection(maxOf(0, rates.indexOf(d.rateHz)))
+        rate.select(maxOf(0, rates.indexOf(d.rateHz)))
         editDuration.setText(RingSettings.fmt(d.durationS)); editFolder.setText(d.folder)
-        boxOptical.isChecked = d.saveOptical; boxPackets.isChecked = d.savePackets; boxAlerts.isChecked = d.alerts
+        swOptical.isChecked = d.saveOptical; swPackets.isChecked = d.savePackets; swAlerts.isChecked = d.alerts
         editWatchdog.setText(RingSettings.fmt(d.watchdogS)); editSilent.setText(RingSettings.fmt(d.silentAlertS))
-        spinLayout.setSelection(0); editCounts.setText("")
+        packing.select(0); editCounts.setText("")
     }
 
     private fun save() {
@@ -128,11 +140,11 @@ class SettingsActivity : Activity() {
             AlertDialog.Builder(this).setTitle("Not saved").setMessage(problems.joinToString("\n")).setPositiveButton("OK", null).show()
             return
         }
-        s.rateHz = rates[spinRate.selectedItemPosition]
+        s.rateHz = rates[rate.selected]
         s.durationS = dur!!; s.folder = RingSettings.cleanFolder(editFolder.text.toString())
-        s.saveOptical = boxOptical.isChecked; s.savePackets = boxPackets.isChecked; s.alerts = boxAlerts.isChecked
+        s.saveOptical = swOptical.isChecked; s.savePackets = swPackets.isChecked; s.alerts = swAlerts.isChecked
         s.watchdogS = wd!!; s.silentAlertS = sil!!
-        s.layout = layouts[spinLayout.selectedItemPosition]; s.countsPerG = cpg!!
+        s.layout = layouts[packing.selected]; s.countsPerG = cpg!!
         RingSettings.save(this, s)
         Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK)
@@ -140,26 +152,33 @@ class SettingsActivity : Activity() {
     }
 
     //---------------------------------------------------------------- small helpers
-    private fun number(value: String, decimal: Boolean) = EditText(this).apply {
-        setText(value); setSelectAllOnFocus(true); setSingleLine()
-        inputType = InputType.TYPE_CLASS_NUMBER or (if (decimal) InputType.TYPE_NUMBER_FLAG_DECIMAL else 0)
-        layoutParams = LinearLayout.LayoutParams(px(110), LinearLayout.LayoutParams.WRAP_CONTENT)
+    private fun title(t: String) = kit.text(17f, Pal.TEXT, "sans-serif-medium").apply { text = t }
+
+    private fun help(t: String) = kit.text(13f, Pal.MUTED).apply {
+        text = t
+        setPadding(0, kit.px(8), 0, 0)
+        setLineSpacing(kit.px(2).toFloat(), 1f)
     }
 
-    private fun check(label: String, on: Boolean, enabled: Boolean) = CheckBox(this).apply {
-        text = label; isChecked = on; isEnabled = enabled
+    /** Label on the left; the input (with an optional prefix and unit) on the right. */
+    private fun field(label: String, input: EditText, unit: String?, prefix: String? = null): View {
+        val row = kit.row().apply { setPadding(0, kit.px(14), 0, 0) }
+        row.addView(kit.text(15f, Pal.TEXT2).apply { text = label }, LinearLayout.LayoutParams(0, wrap, 1f))
+        if (prefix != null) row.addView(kit.text(15f, Pal.MUTED).apply { text = prefix; setPadding(0, 0, kit.px(6), 0) })
+        row.addView(input, LinearLayout.LayoutParams(kit.px(if (prefix != null) 150 else 110), wrap))
+        if (unit != null) row.addView(kit.text(15f, Pal.MUTED).apply { text = unit; setPadding(kit.px(8), 0, 0, 0); gravity = Gravity.START })
+        return row
     }
 
-    private fun field(label: String, input: View, help: String?): View {
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, px(6), 0, 0) }
-        col.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(this@SettingsActivity).apply { text = label; setPadding(0, 0, px(8), 0) })
-            addView(input)
-        })
-        if (help != null) col.addView(TextView(this).apply { text = help; textSize = 12f; setTextColor(Color.GRAY) })
-        return col
+    /** A switch with a title and a line of explanation. The returned Switch's parent is the row. */
+    private fun toggle(name: String, detail: String, on: Boolean, enabled: Boolean): Switch {
+        val row = kit.row().apply { setPadding(0, kit.px(14), 0, 0) }
+        val col = kit.column()
+        col.addView(kit.text(15.5f, if (enabled) Pal.TEXT else Pal.TEXT2).apply { text = name })
+        col.addView(kit.text(12.5f, Pal.MUTED).apply { text = detail; setPadding(0, kit.px(4), 0, 0) })
+        row.addView(col, LinearLayout.LayoutParams(0, wrap, 1f))
+        val sw = Switch(this).apply { isChecked = on; isEnabled = enabled }
+        row.addView(sw)
+        return sw
     }
-
-    private fun heading(t: String) = TextView(this).apply { text = t; textSize = 16f; setTypeface(null, Typeface.BOLD); setPadding(0, px(18), 0, px(4)) }
 }

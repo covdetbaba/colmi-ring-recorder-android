@@ -17,7 +17,7 @@ The app is plain Kotlin with no third-party libraries (JUnit for the JVM tests o
 Set the SDK path in `local.properties` (`sdk.dir=...`; Android Studio writes it) or `ANDROID_HOME`.
 
 ```powershell
-.\gradlew testDebugUnitTest        # 45 JVM tests
+.\gradlew testDebugUnitTest        # 46 JVM tests
 .\gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk (has the USB test hook)
 .\gradlew assembleRelease          # app/build/outputs/apk/release/app-release.apk
 ```
@@ -54,8 +54,10 @@ release key, so its release APK is unsigned.
 | `RecordingService.kt` | Foreground service (type connectedDevice) while a ring is held or recording; partial wake lock only while recording (`setAwake`); notification text. |
 | `Storage.kt` | Export to `Documents/<folder>/...` through MediaStore. |
 | `Settings.kt` | `RingSettings` (SharedPreferences `ring_settings`): rate, duration, folder, file toggles, alerts, watchdog, charger alert, packing, counts per g. |
-| `SettingsActivity.kt` | The Settings screen (built in code, no XML layouts). |
-| `MainActivity.kt` | Main screen: Scan, Connect/Disconnect, Record, Stop, Settings, Share last recording, ring list (held state or live values), log. Connects the paired rings when it opens. Debug-only USB test hook. |
+| `SettingsActivity.kt` | The Settings screen: cards with a rate selector, duration presets, switches and fields (built in code, no XML layouts). |
+| `MainActivity.kt` | Main screen: a `RingCard` per ring, one Record/Stop button with the timer, settings chips, the live signal card while recording, Scan, Connect/Disconnect, Share last recording, the Activity log. Connects the paired rings when it opens. Debug-only USB test hook. |
+| `Ui.kt` | The look: `Pal` (dark palette, one colour per ring state, chart colours), `Kit` (cards, pills, chips, inputs), `Segmented` (a row of choices). |
+| `Views.kt` | Views drawn in code: `RingView` (the state circle with the battery), `RecordButton` (dot / square / spinner), `WaveView` (live x/y/z, 5 s, eased auto-scale), `IconView` (settings and back icons), `RingCard`. |
 | `Ota.kt` | `OtaFlasher`: firmware update over BLE, debug builds only ([PROTOCOL.md](PROTOCOL.md#firmware-update-ota)). |
 
 ## How a recording works
@@ -103,19 +105,19 @@ release key, so its release APK is unsigned.
 
 ## Tests
 
-45 JVM tests in `app/src/test/java/colmi/recorder/`, run with `.\gradlew testDebugUnitTest`.
+46 JVM tests in `app/src/test/java/colmi/recorder/`, run with `.\gradlew testDebugUnitTest`.
 
 - `ProtocolTest` (15): checksums, start packets with rate codes, battery, refused, bad checksum,
   RT12 readings against gravity, R02 12-bit decode with the sign fixed, PPG/SpO2, Stage A/A2/B pair
   packets, packing from the firmware string, ring names.
-- `SessionTest` (19), on `FakeRing` (a simulated ring with charger, drops, lost start commands,
+- `SessionTest` (20), on `FakeRing` (a simulated ring with charger, drops, lost start commands,
   failed or hanging connects, an unreachable period, stock/Stage A/A2/B/B3 streams, wake bursts,
   foreign ticks and firmware strings): records and stops cleanly, waits off the charger, asks again
   when put back, reconnects after a drop, watchdog restart, connect retries and alternation, Stop
   during a hanging connect, seconds of data across a dropout, silent-ring alert and resume, file
   toggles and scale override, de-duplication and missed counts, wake bursts left out, 100 Hz with
   foreign ticks, B3 at the requested 25 Hz, older Stage B firmware staying at 100 Hz, re-timing
-  accuracy, Stop while waiting on the charger.
+  accuracy, Stop while waiting on the charger, the live-chart buffer keeps the newest samples in order.
 - `HoldTest` (8): the keeper holds the link and polls the battery without starting the stream, at
   the low-power interval; on the charger Record has a reason and lifting starts nothing; Record uses
   the held link and gets it back at Stop, twice, with one connection in all; a drop during a
@@ -155,7 +157,7 @@ Scripts in `tools/` (Python 3, standard library; they find adb through `ADB`, `l
 
 ## Version history
 
-All dates 2026-11-25 unless noted; 1.6 is 2026-11-26.
+All dates 2026-11-25 unless noted; 1.6 and 1.7 are 2026-11-26.
 
 | Version | Changes |
 |---|---|
@@ -166,6 +168,7 @@ All dates 2026-11-25 unless noted; 1.6 is 2026-11-26.
 | 1.4 | Stage B (100 Hz): `A1 16/17`, settling samples, high connection priority. 34 tests. |
 | 1.5 | Sampling rate in Settings (12.5/25/50/100 Hz) for firmware 1.00.99; info.txt wording per firmware; 12.5 Hz written correctly. 37 tests. |
 | 1.6 | The ring stays connected between recordings (`RingKeeper`, Connect/Disconnect; the app connects the paired ring when it opens), so it never goes silent. Record starts the stream at once on the held link and never waits for a lift off the charger: on the charger it says why and does nothing. Stop gives the link back. Check rings removed (the ring line shows firmware, battery, charger and signal). Wake lock only while recording. 45 tests. |
+| 1.7 | New look, unlike TSS-3 Recorder: dark theme, a card per ring with a state-coloured circle (mint ready, amber on charger, blue connecting, red recording or unreachable), one big Record/Stop button with a timer, settings as chips, a live x/y/z chart with sample count, rate, missed and \|a\| while recording, an Activity card that folds the log, a card-style Settings screen with a rate selector and duration presets, a new app icon. Views drawn in code (`Ui.kt`, `Views.kt`), still no libraries. 46 tests. |
 
 ## Ideas for later
 

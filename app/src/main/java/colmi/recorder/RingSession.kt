@@ -34,6 +34,32 @@ class Timing(
     val keepAliveMs: Long = 5_000,
 )
 
+/** The newest samples (x, y, z in g) for the screen's live chart. */
+class LiveTrace(private val capacity: Int = CAPACITY) {
+    companion object { const val CAPACITY = 600 }
+    private val x = FloatArray(capacity)
+    private val y = FloatArray(capacity)
+    private val z = FloatArray(capacity)
+    private var next = 0
+    private var size = 0
+
+    @Synchronized fun add(xg: Double, yg: Double, zg: Double) {
+        x[next] = xg.toFloat(); y[next] = yg.toFloat(); z[next] = zg.toFloat()
+        next = (next + 1) % capacity
+        if (size < capacity) size++
+    }
+
+    /** Copy up to [max] newest samples into the arrays, oldest first; returns how many. */
+    @Synchronized fun snapshot(max: Int, ox: FloatArray, oy: FloatArray, oz: FloatArray): Int {
+        val n = minOf(max, size, ox.size, oy.size, oz.size)
+        for (i in 0 until n) {
+            val k = (next - n + i + capacity) % capacity
+            ox[i] = x[k]; oy[i] = y[k]; oz[i] = z[k]
+        }
+        return n
+    }
+}
+
 /**
  * One ring's files, written as the data arrive (nothing is held back in memory):
  * accel.csv, optical.csv (PPG and SpO2 raw), packets.csv (every notification as hex), info.txt.
@@ -215,6 +241,8 @@ class RingSession(
     @Volatile var state = "waiting"; private set
     @Volatile var samples = 0; private set
     @Volatile var lastMotion: Protocol.Motion? = null; private set
+    /** The last few seconds for the live chart. */
+    val live = LiveTrace()
     @Volatile var battery: Int? = null; private set
     @Volatile var charging: Boolean? = null; private set
     @Volatile var firmware: String? = null; private set
@@ -549,6 +577,7 @@ class RingSession(
         else if (tNanos - lastSampleNanos in 0 until 5_000_000_000L) dataNanos += tNanos - lastSampleNanos
         lastSampleNanos = tNanos
         lastMotion = m
+        live.add(m.xg, m.yg, m.zg)
         synchronized(recent) { recent.addLast(tNanos); while (recent.size > 26) recent.removeFirst() }
         events.ringChanged(this)
     }

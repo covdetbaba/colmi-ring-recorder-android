@@ -7,11 +7,13 @@ chooses: 12.5, 25, 50 or 100 Hz.
 
 | Part | State (2026-11-26) |
 |---|---|
-| Android app | version 1.6, 45 JVM tests, tested on a Samsung Galaxy A26 (Android 16) |
+| Android app | version 1.7, 46 JVM tests, tested on a Samsung Galaxy A26 (Android 16) |
 | Ring firmware | patched `RT12CR2_1.00.99` (Stage B3) on the test ring; stock-code recovery image `1.01.00` |
 | Measured rates | 12.505 / 24.992 / 49.987 / 99.907 Hz for 12.5 / 25 / 50 / 100 Hz, 0 samples missed |
 
-<img src="docs/images/screen_main.png" width="230" alt="Main screen"> <img src="docs/images/screen_rate_choice.png" width="230" alt="Sampling rate in Settings"> <img src="docs/images/example_rates.png" width="430" alt="Two seconds at each rate">
+<img src="docs/images/screen_main.png" width="210" alt="Ready to record"> <img src="docs/images/screen_recording.png" width="210" alt="Recording with the live signal"> <img src="docs/images/screen_settings.png" width="210" alt="Settings">
+
+<img src="docs/images/example_rates.png" width="640" alt="Two seconds at each rate">
 
 ## What it does
 
@@ -43,7 +45,7 @@ chooses: 12.5, 25, 50 or 100 Hz.
 Needs JDK 17 and the Android SDK (platform 34). The Gradle wrapper fetches Gradle 8.9.
 
 ```powershell
-.\gradlew testDebugUnitTest      # 45 JVM tests
+.\gradlew testDebugUnitTest      # 46 JVM tests
 .\gradlew assembleRelease        # app/build/outputs/apk/release/
 ```
 

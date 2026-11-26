@@ -498,4 +498,23 @@ class SessionTest {
         assertEquals("stopped", s.state)
         assertTrue(System.currentTimeMillis() - t0 < 2000)
     }
+
+    @Test fun liveTraceKeepsTheNewestSamplesInOrder() {
+        val t = LiveTrace(5)
+        val x = FloatArray(10); val y = FloatArray(10); val z = FloatArray(10)
+        assertEquals(0, t.snapshot(10, x, y, z))
+        for (i in 1..7) t.add(i.toDouble(), -i.toDouble(), 0.5 * i)
+        assertEquals(5, t.snapshot(10, x, y, z))              //only the capacity is kept
+        assertEquals(listOf(3f, 4f, 5f, 6f, 7f), x.take(5))
+        assertEquals(-7f, y[4]); assertEquals(3.5f, z[4])
+        assertEquals(2, t.snapshot(2, x, y, z))               //the newest two, oldest first
+        assertEquals(listOf(6f, 7f), x.take(2))
+        //a recording feeds it
+        val ring = FakeRing(); val ev = Events()
+        val (s, _) = session(ring, ev)
+        s.start()
+        assertTrue(waitFor(3000) { s.samples >= 5 })
+        finish(s)
+        assertTrue(s.live.snapshot(LiveTrace.CAPACITY, FloatArray(600), FloatArray(600), FloatArray(600)) >= 5)
+    }
 }
