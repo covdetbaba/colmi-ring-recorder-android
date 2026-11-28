@@ -28,6 +28,8 @@ class ProtocolTest {
         assertFalse(Protocol.readvertises("RT12CR2_1.00.99_260929"))
         assertFalse(Protocol.rateSelectable("RT12CR2_1.00.97_260929"))
         assertFalse(Protocol.rateSelectable(null))
+        assertTrue(Protocol.rateSelectable("RT12CR2_1.01.15_260929") && Protocol.readvertises("RT12CR2_1.01.15_260929"))   //Stage H
+        assertFalse(Protocol.readvertises("RT12CR2_1.01.16_260929"))
     }
 
     @Test fun stageA2PairPacketIsLittleEndian() {
