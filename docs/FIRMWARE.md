@@ -213,6 +213,30 @@ Where the 100 Hz samples went, found from per-tick arrival analysis (`rx_t_s`, `
 Limits: the queue holds 2.5 s, so a link blocked for longer still loses data (the app then shows a
 segment break). While streaming, the ring does no step counting, gestures or heart-rate logging.
 
+### Stage H: no slow link, a sender that catches up (1.01.15)
+
+With the Yost IMUs of the Modal Field app on the same phone, Stage G still lost samples now and then. Found
+2026-11-27 (three independent searches of the code, two of them agreeing on the same call):
+
+1. **The slow link is an idle timeout.** Every phone command except 0x43/0x48 resets the 1 s timer
+   "m_ble_packet_timer_id" (callback 0x82E1B8). After 15 s without a command (the app sends none after
+   `A1 04`) it sets link mode 2 (table 0x845A1C: 100-125 ms, latency 4, timeout 5 s), which Android shows as
+   120 ms / 4 / 5000 ms. Every link request of the ring leaves through one call: 0x82D11E `bl 0x82F710`
+   (message 0x0E/0x0A; 0x82F710 builds the arguments of le_update_conn_param 0x83C104, ROM op 0x350F).
+   The app asked for the fast link again at once, but the switch took up to ~4 s.
+2. **The sender could not catch up.** 0x82DE78 sends until the stack refuses a packet and then called
+   os_delay(20) (ROM 0x13146): a blocking 20 ms wait of the app task, which is also the task that handles the
+   stack's send-complete events that run the sender again. In a backlog that cost one 20 ms block per packet,
+   so the ring sent only about as fast as it samples (~48 packets/s) and a backlog never drained; the 2.5 s
+   queue then overflowed later.
+
+- **H (1.01.15, `stage_c.py --tick100 --keep-queue --stage-h`):** G + (1) 0x82D11E calls a 16-byte guard at
+  0x827F2C (free filler left by B3) that skips the link request while raw mode 4 is on (byte 0x209CE5 == 4)
+  and otherwise makes it exactly as before; the ring's mode state machine and timers still run; (2) the
+  queue-1 `bl os_delay` at 0x82DEA2 becomes two `nop`s (the wait added no retry: queue 1 is retried only by
+  the next SEND or send-complete). Queue 2 (0xB6-byte packets of the vendor app's data sync) is unchanged.
+  Flashed 2026-11-27 over the air in 10 s; the ring came back by itself (no charger).
+
 ## 5. All images
 
 | Version | Built by | Counter | Content | SHA-256 |
@@ -241,8 +265,10 @@ segment break). While streaming, the ring does no step counting, gestures or hea
 | 1.01.10 | `stage_c.py adv-only --tick100` | 0x160041 | stock code | `cdc3d3a3dc7f258fdeae7b1578363bded4408ef058e17e6ee1acb6e01fabe74d` |
 | 1.01.11 | `stage_c.py --tick100` | 0x170041 | Stage F | `0bf4f01ab7316e4ceb6201d70f8c7f99ad99a2a416d1215be18d7c58054675e2` |
 | 1.01.12 | `stage_c.py --tick100` | 0x180041 | stock code | `38c002e692eb9f049a59ba5f17d6eae9ce923282a77a398eb603950cc3ce62a0` |
-| **1.01.13** | `stage_c.py --tick100 --keep-queue` | 0x190041 | **Stage G, lossless 100 Hz (on the ring now)** | `3ec5d0d719db16da206d18066ded0482a8c575e31e50ab0d7ad80d1226b5e89f` |
-| **1.01.14** | `stage_c.py --tick100 --keep-queue` | 0x1A0041 | **stock code: the recovery image now** | `4b8471348b2551126a16387238741d805101340c0c6adf6da8e1788b9af8a092` |
+| 1.01.13 | `stage_c.py --tick100 --keep-queue` | 0x190041 | Stage G, lossless 100 Hz with the ring alone | `3ec5d0d719db16da206d18066ded0482a8c575e31e50ab0d7ad80d1226b5e89f` |
+| 1.01.14 | `stage_c.py --tick100 --keep-queue` | 0x1A0041 | stock code | `4b8471348b2551126a16387238741d805101340c0c6adf6da8e1788b9af8a092` |
+| **1.01.15** | `stage_c.py --tick100 --keep-queue --stage-h` | 0x1B0041 | **Stage H (on the ring now)** | `9a538cf6fc17198daeb86d7c7a6606608d7276ec8e3549b3bffd77b761169751` |
+| **1.01.16** | `stage_c.py --tick100 --keep-queue --stage-h` | 0x1C0041 | **stock code: the recovery image now** | `4a4335eff33b12e4a3336ea2d738e9e910b5d7d49cb481a06bd92b5c7f5313fb` |
 
 1.00.95 and 1.00.96 cannot be rebuilt: `stage_b.py` was changed into B2 in place. Each builder also
 writes a recovery image (stock code with the next counter) so the ring can always go back.

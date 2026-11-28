@@ -93,7 +93,44 @@ if KEEP_QUEUE:
     o = off(0x82DEA8)
     assert bytes(b[o:o + 4]) == bytes.fromhex("68882880"), bytes(b[o:o + 4]).hex()
     b[o:o + 4] = h(0xBF00, 0xBF00)
-if TICK100 and not ADV_ONLY and KEEP_QUEUE:
+STAGE_H = "--stage-h" in sys.argv          #Stage H: no slow-link request while streaming + a sender that drains a backlog
+if STAGE_H:
+    assert TICK100 and KEEP_QUEUE and not ADV_ONLY, "Stage H is built on Stage G: --tick100 --keep-queue --stage-h"
+    #1. Steady link. After 15 s without a phone command (the app sends none after A1 04) the idle timer
+    #   "m_ble_packet_timer_id" (callback 0x82E1B8) sets link mode 2, which asks the phone for 100-125 ms
+    #   with slave latency 4 (seen on Android as 120 ms / 4 / 5000 ms): ~33 samples/s for seconds.
+    #   Every link request of the ring goes out through one call, 0x82D11E `bl 0x82F710` (message 0x0E/0x0A,
+    #   0x82F710 -> le_update_conn_param 0x83C104). That call now goes to a guard in the free NOP area left by
+    #   B3 (0x827F2C..0x827F3F): while raw mode 4 is on (byte 0x209CE5 == 4) the request is skipped (the ring's
+    #   mode state machine and timers still run; only the radio request is dropped), otherwise it is made
+    #   exactly as before. Found 2026-11-27 by two independent searches that agree.
+    GUARD = 0x827F2C
+    assert bytes(b[off(GUARD):off(0x827F40)]) == h(0xBF00) * 10, "guard area is not free"
+    assert struct.unpack_from("<I", b, off(0x827F40))[0] == 0x00209CE9, "shared literal 0x209CE9 expected at 0x827F40"
+    g = b""
+    g += ldr_lit(0, GUARD, 0x827F40)                   #827F2C ldr r0,=0x00209CE9 (stock literal, only read)
+    g += h(0x3804)                                     #827F2E subs r0,#4      -> 0x209CE5 (raw mode byte)
+    g += h(0x7800)                                     #827F30 ldrb r0,[r0]
+    g += h(0x2804)                                     #827F32 cmp r0,#4
+    g += h(0xD001)                                     #827F34 beq 0x827F3A    (raw mode 4: no request)
+    g += bl(0x827F36, 0x82F710)                        #827F36 bl 0x82F710     (the stock request)
+    g += h(0xBD10)                                     #827F3A pop {r4,pc}     (= 0x82D122, the caller's own return)
+    put(GUARD, g)
+    put(0x82D11E, bl(0x82D11E, GUARD), bytes.fromhex("02f0f7fa"))
+    #2. Sender. 0x82DE78 sends queued notifications until the stack refuses one; then (fewer than 20 failures in a
+    #   row) it called os_delay(20) (ROM 0x13146): a BLOCKING 20 ms wait of the app task, which also handles the
+    #   stack's send-complete events that post the sender again. In a backlog that cost one 20 ms block per packet,
+    #   so the ring could send only about as fast as it samples (~48 packets/s) and never caught up. The wait added
+    #   no retry (queue 1 is retried only by the next SEND or send-complete), so it is simply removed for queue 1.
+    #   Queue 2 (0xB6-byte packets of the vendor app's data sync) keeps its wait and drop rule unchanged.
+    put(0x82DEA2, h(0xBF00, 0xBF00), bytes.fromhex("e5f750d9"))
+    for a0, n in ((GUARD, 20), (0x82D11A, 12), (0x82DE96, 20)):
+        print(f"   Stage H {a0:#x}:")
+        for i in md.disasm(bytes(b[off(a0):off(a0) + n]), a0):
+            print(f"   {i.address:08x}: {i.bytes.hex():<9} {i.mnemonic} {i.op_str}")
+if STAGE_H:
+    names = (("RT12CR2_1.01.15_stageH.bin", b"1.01.15", 0x1B0041), ("RT12CR2_1.01.16_recovery.bin", b"1.01.16", 0x1C0041))
+elif TICK100 and not ADV_ONLY and KEEP_QUEUE:
     #Stage G: F + the kept queue
     names = (("RT12CR2_1.01.13_stageG.bin", b"1.01.13", 0x190041), ("RT12CR2_1.01.14_recovery.bin", b"1.01.14", 0x1A0041))
 elif TICK100 and not ADV_ONLY:
