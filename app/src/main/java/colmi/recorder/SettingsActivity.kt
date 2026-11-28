@@ -110,6 +110,21 @@ class SettingsActivity : Activity() {
             addView(help("Empty = 8192 (RT12) or 512 (R02). Change only after a calibration."))
         })
 
+        //about and license
+        root.addView(kit.card().apply {
+            addView(title("About and license"))
+            addView(help("Modal Ring ${BuildConfig.VERSION_NAME}\n" +
+                "Copyright (c) 2026 Jovdat Babazade. All rights reserved.\n\n" +
+                "Attribution-required, ownership-retained license: people given access may build, run and modify it " +
+                "for their own research, teaching or learning, and publish results with the credit \"Modal Ring, " +
+                "developed by Jovdat Babazade\". No redistribution of the code, the app or firmware images, no " +
+                "commercial use and no claim of authorship without written permission. The full text is the " +
+                "LICENSE file in the repository.\n\n" +
+                "Ring protocol learned from tahnok/colmi_r02_client (MIT) and Edge Impulse's colmi-r02 example " +
+                "(Clear BSD); firmware image layout from DevanMetz/colmi-r12-zwift (MIT). The ring's firmware " +
+                "belongs to its maker. COLMI is a name of its owner, who does not make or endorse this app."))
+        })
+
         //buttons
         val buttons = kit.row().apply { setPadding(0, px(6), 0, 0) }
         buttons.addView(kit.weighted(kit.pill("Defaults") { defaults() }, 10))

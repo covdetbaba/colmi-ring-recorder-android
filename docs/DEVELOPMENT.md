@@ -173,6 +173,7 @@ All dates 2026-11-25 unless noted; 1.6 to 1.9 are 2026-11-26.
 | 1.8.1 | Knows ring firmware 1.01.05/07/09 (Stage D, C2 again, E). Ring firmware Stage E (`stage_c.py adv-only --tick100`). |
 | 1.9 | Lossless 100 Hz with ring firmware Stage G: the app watches the link speed (Android's connection-update callback) and asks for the fast interval again when the ring slows it, pauses the ring's heart-rate log during recordings and puts it back at Stop (Settings switch, on by default; restored after an app kill too), logs the link interval in the summary. Debug hook `send` (raw command, replies logged). |
 | 1.9.1 | (2026-11-27) Knows patched firmware by its version (odd 1.01.NN, so Stage H 1.01.15). Each sample keeps its own packet's arrival time (a catch-up burst from Stage H firmware had taken its first packet's time); streaming re-timing (`Retime.kt`, from Triple Recorder) that splits only at sample-number jumps or a timeline shift after a pause; optical and packet files off by default. |
+| 1.9.2 | (2026-11-28) License (attribution-required, ownership-retained) and third-party notices; About and license card in Settings. |
 
 ## Ideas for later
 
