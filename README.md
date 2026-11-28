@@ -90,5 +90,8 @@ It talks to the ring over its own Bluetooth commands and does not use the vendor
 
 ## License
 
-No license is granted yet for the code outside `third_party/`; all rights are reserved by the
-repository owner. `third_party/edgeimpulse-colmi-r02/` keeps its own license.
+Copyright (c) 2026 Jovdat Babazade. Attribution-required, ownership-retained license: see [LICENSE](LICENSE).
+In short: people given access may build, run and modify it for their own research, teaching or learning, and
+publish results with the credit "Modal Ring, developed by Jovdat Babazade". No redistribution of the code, the APK
+or firmware images, no commercial use and no claim of authorship without written permission.
+`third_party/edgeimpulse-colmi-r02/` keeps its own license; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

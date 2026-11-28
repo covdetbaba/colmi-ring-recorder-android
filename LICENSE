@@ -1,0 +1,81 @@
+Copyright (c) 2026 Jovdat Babazade. All rights reserved.
+
+MODAL RING - ATTRIBUTION-REQUIRED, OWNERSHIP-RETAINED LICENSE
+
+This license covers everything in this repository except the folder
+third_party/, which keeps its own license (see THIRD_PARTY_NOTICES.md).
+
+1. Ownership
+
+Modal Ring and everything in this repository outside third_party/, including
+the Android application, its source code, the firmware patch builders and the
+patch designs they produce, the protocol and firmware documentation, tools,
+test records and figures (together, the "Software"), are the original work and
+intellectual property of Jovdat Babazade (the "Owner"). The Software is
+protected by copyright law and international treaties. Ownership of the
+Software, and every right not expressly granted below, remains with the Owner.
+Using the Software does not transfer any ownership or authorship to the user.
+
+2. What you may do
+
+Subject to the conditions in Sections 3 and 4, a person the Owner has given
+access to this repository may, free of charge:
+
+  a. view and study the Software;
+  b. build, install and run the app to record data for their own research,
+     teaching or learning;
+  c. modify the code for their own research, teaching or learning;
+  d. use data and results obtained with the Software in reports, theses and
+     publications, provided the Software is credited as below.
+
+3. Conditions
+
+  a. Attribution. Every use under Section 2(d) must credit the Software as
+     "Modal Ring, developed by Jovdat Babazade".
+  b. Notices. This copyright notice and this license must be kept in every
+     copy of the Software or of any substantial part of it.
+  c. Modified versions must be clearly marked as modified, must keep the
+     Owner's credit, and may not be presented as an independent work.
+
+4. What you may not do
+
+  a. Claim, state or imply that you, or anyone other than the Owner, wrote,
+     developed or own the Software or any part of it, including the firmware
+     patches and the methods in them.
+  b. Remove, alter or hide the Owner's name, this notice or this license.
+  c. Republish, redistribute, sublicense or sell the Software, any build
+     (APK) of it, any firmware image built with it, or modified versions of
+     any of these, in whole or in part, without the Owner's prior written
+     permission.
+  d. Use the Software, or any part of it, in a commercial product or service
+     without the Owner's prior written permission.
+
+5. Ring firmware
+
+The ring maker's firmware, and every image built from it by the patch
+builders, contain the maker's code. They are not in this repository and are
+not covered by this license: they remain the maker's property. You may build
+and flash an image only from your own copy of the stock firmware and only on
+your own ring, at your own risk. Flashing modified firmware can make a ring
+unusable; no wired rescue is known.
+
+6. Permission requests
+
+Requests for any use not granted above must be made to the Owner through
+https://github.com/covdetbaba. Permission is valid only when given in writing
+by the Owner and only within the scope stated in it.
+
+7. Enforcement
+
+Any use that breaks the conditions of this license, including any claim of
+authorship or ownership of the Software, ends all rights granted by it and
+infringes the Owner's rights. The Owner reserves all rights and remedies
+available under applicable copyright and intellectual property law.
+
+8. No warranty
+
+The Software is provided "as is", without warranty of any kind, express or
+implied, including fitness for a particular purpose, the completeness of any
+recording, and the safety of the ring or its firmware. In no event shall the
+Owner be liable for any claim, damages or other liability arising from the
+Software or its use, including lost data and damaged devices.
