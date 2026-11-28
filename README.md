@@ -5,12 +5,13 @@ files, built for measuring human motion and vibration while walking. It comes wi
 study that raises the ring's accelerometer stream from 1 sample per second to a rate the app
 chooses: 12.5, 25, 50 or 100 Hz.
 
-| Part | State (2026-11-26) |
+| Part | State (2026-11-27) |
 |---|---|
-| Android app | Modal Ring 1.9, 46 JVM tests, tested on a Samsung Galaxy A26 (Android 16) |
-| Ring firmware | patched `RT12CR2_1.01.13` (Stage G: lossless 100 Hz, rate chosen by the app, advertises again after a lost link) on the test ring; stock-code recovery image `1.01.14` |
+| Android app | Modal Ring 1.9.1, tested on a Samsung Galaxy A26 (Android 16) |
+| Ring firmware | patched `RT12CR2_1.01.15` (Stage H: G + never asks for a slow link while streaming, and its sender catches up after a Bluetooth pause) on the test ring; stock-code recovery image `1.01.16` |
 | Measured rates | 12.505 / 24.992 / 49.987 / 99.907 Hz for 12.5 / 25 / 50 / 100 Hz, 0 samples missed |
 | 100 Hz, 4 min, ring moving | 23977 samples, 0 missed, one unbroken segment at 99.79 Hz (Stage G + app 1.9) |
+| 100 Hz next to 13 Yost IMUs and the phone (Triple Recorder app) | four runs (2 x 120 s, 2 x 60 s): sample numbers 1..N without a jump, 0 missed, one segment, link at 15 ms throughout (Stage H) |
 
 <img src="docs/images/screen_main.png" width="210" alt="Ready to record"> <img src="docs/images/screen_recording.png" width="210" alt="Recording with the live signal"> <img src="docs/images/screen_settings.png" width="210" alt="Settings">
 

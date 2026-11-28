@@ -265,7 +265,10 @@ object Core : SessionEvents, KeeperEvents {
             for (s in sessions) {
                 info(s.summary())
                 s.files.close()
-                val segs = try { s.files.retime(s.streamHz) } catch (e: Exception) { warning("${s.ref.name}: could not re-time samples: ${e.message}"); emptyList() }
+                //streaming re-timing (same fit as RingFiles.retime, little memory); a Bluetooth pause with the samples
+                //queued and sent afterwards (firmware 1.01.15 catches up) is not a gap, only a shifted timeline is
+                val segs = try { Retime.run(java.io.File(s.files.dir, "accel.csv"), startWallMs, s.streamHz) }
+                           catch (e: Throwable) { warning("${s.ref.name}: could not re-time samples: ${e.message}"); emptyList() }
                 if (segs.isNotEmpty()) info("${s.ref.name}: ${segs.size} moving segment(s), rates " +
                     segs.joinToString { String.format(Locale.US, "%.2f", it.rateHz) } + " Hz.")
                 s.files.info(infoText(s, segs))

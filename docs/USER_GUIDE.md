@@ -1,4 +1,4 @@
-# Modal Ring user guide (version 1.9)
+# Modal Ring user guide (version 1.9.1)
 
 Modal Ring records the COLMI Ring 2's accelerometer on an Android phone and saves CSV files.
 With stock ring firmware it gets about 1 sample per second. With the patched ring firmware 1.00.99
@@ -102,13 +102,19 @@ Files go to `Documents/<save folder>/<date_time>/<ring>_<last 4 of address>/`:
 - If the app is killed mid-recording, the data are kept and copied out the next time it opens
   (the folder name ends `_recovered`).
 
-## Lossless 100 Hz (ring firmware 1.01.13, app 1.9)
+## Lossless 100 Hz (ring firmware 1.01.13 / 1.01.15, app 1.9.1)
 
 Tested 4 min at 100 Hz with the ring moving: 23977 samples, 0 missed, one unbroken segment at
 99.79 Hz (the chip's own clock against the phone's), no gap over 11 ms. The first ~1.3 s after
 Record are left out (the chip still has the ring's own setup). Keep the phone near the ring: if the
 link is blocked for more than 2.5 s, data are lost and the recording shows a new segment. Your
 phone searching for another Bluetooth device (a watch out of range) is handled; very long blocks are not.
+
+Firmware 1.01.15 (Stage H, 2026-11-27) also stops the ring from asking for a slow link about 15 s into
+a recording, and lets it catch up after a Bluetooth pause (up to ~135 samples/s) instead of falling
+behind for good. App 1.9.1 times every sample by the arrival of its own packet and treats such a pause
+as a gap only if samples were really lost. By default only accel.csv is written; optical.csv and
+packets.csv can be switched on in Settings for checks.
 
 ## What the patched firmware stream looks like
 
