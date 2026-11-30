@@ -8,6 +8,6 @@ and fork must keep.
 
 | Contributor | GitHub | What they added |
 |---|---|---|
+| Dr. Furkan Luleci | [furkan-luleci](https://github.com/furkan-luleci) | README: a comma in the list of recording rates (commit 982058e, 2026-11-30) |
 
-No contributions from other people yet. A contributor is added here when their first contribution is accepted, and
-stays listed if it is later changed or removed.
+A contributor is added here when their first contribution is accepted, and stays listed if it is later changed or removed.
