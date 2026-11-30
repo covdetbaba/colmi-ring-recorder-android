@@ -3,7 +3,7 @@
 An Android app that records the accelerometer of a COLMI Ring 2 smart ring (hardware RT12) to CSV
 files, built for measuring human motion and vibration while walking. It comes with a firmware
 study that raises the ring's accelerometer stream from 1 sample per second to a rate the app
-chooses: 12.5, 25, 50 or 100 Hz.
+chooses: 12.5, 25, 50, or 100 Hz.
 
 | Part | State (2026-11-27) |
 |---|---|
