@@ -26,7 +26,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-# The Windows PATH on this PC has a stray double quote. Clean it for this process only.
+# A stray double quote in the Windows PATH breaks some tools. Clean it for this process only.
 os.environ["PATH"] = os.environ.get("PATH", "").replace('"', "")
 
 from bleak import BleakClient, BleakScanner  # noqa: E402

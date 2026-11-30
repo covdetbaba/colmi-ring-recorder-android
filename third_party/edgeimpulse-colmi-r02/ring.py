@@ -5,8 +5,8 @@ Modified 2026-11-25 so it works on the COLMI Ring 2 (RT12 firmware) as well as t
 correct accelerometer decoding in g, tilt angles, charger handling, robust connect,
 automatic re-start and reconnect. See CHANGES_LOCAL.md for the full list.
 
-Usage (from this folder, with the Colmi_Ring venv):
-    ..\\venv\\Scripts\\python.exe ring.py --duration 60
+Usage (from this folder):
+    python ring.py --duration 60 (with a Python that has bleak)
 """
 import argparse
 import asyncio
@@ -18,7 +18,7 @@ import sys
 import time
 from datetime import datetime
 
-# The Windows PATH on this PC has a stray double quote. Clean it for this process only.
+# A stray double quote in the Windows PATH breaks some tools. Clean it for this process only.
 os.environ["PATH"] = os.environ.get("PATH", "").replace('"', "")
 
 from bleak import BleakClient, BleakScanner  # noqa: E402

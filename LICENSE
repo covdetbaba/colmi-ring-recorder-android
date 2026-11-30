@@ -2,12 +2,17 @@ Copyright (c) 2026 Jovdat Babazade. All rights reserved.
 
 MODAL RING - ATTRIBUTION-REQUIRED, OWNERSHIP-RETAINED LICENSE
 
-This license covers everything in this repository except the folder
-third_party/, which keeps its own license (see THIRD_PARTY_NOTICES.md).
+This repository is public so that anyone can read and check Modal Ring and
+use it under the terms below. This license covers everything in this
+repository except the folder third_party/ and the Gradle wrapper files, which
+keep their own licenses. It does not cover the work of the other authors
+named in Section 2, which remains theirs.
 
 1. Ownership
 
-Modal Ring and everything in this repository outside third_party/, including
+Modal Ring and everything in this repository outside third_party/, the
+Gradle wrapper files (gradlew, gradlew.bat and gradle/wrapper/) and the
+third-party license texts quoted in THIRD_PARTY_NOTICES.md, including
 the Android application, its source code, the firmware patch builders and the
 patch designs they produce, the protocol and firmware documentation, tools,
 test records and figures (together, the "Software"), are the original work and
@@ -16,41 +21,103 @@ protected by copyright law and international treaties. Ownership of the
 Software, and every right not expressly granted below, remains with the Owner.
 Using the Software does not transfer any ownership or authorship to the user.
 
-2. What you may do
+2. Related work by other authors
 
-Subject to the conditions in Sections 3 and 4, a person the Owner has given
-access to this repository may, free of charge:
+Modal Ring builds on what these authors published. Their work remains
+theirs, under their own licenses, and the credit to them is part of this
+notice:
 
-  a. view and study the Software;
+  a. Wesley Ellis, colmi_r02_client
+     (https://github.com/tahnok/colmi_r02_client). MIT License,
+     Copyright (c) 2024 Wesley Ellis. Used for the ring's packet format and
+     commands.
+  b. Edge Impulse Inc., example-data-collection-colmi-r02
+     (https://github.com/edgeimpulse/example-data-collection-colmi-r02).
+     The Clear BSD License, Copyright (c) 2025 EdgeImpulse Inc. Used for the
+     ring's raw-sensor stream commands. Its ring.py is kept, with the local
+     changes listed next to it, in third_party/edgeimpulse-colmi-r02/ under
+     its own license.
+  c. Devan Metz, colmi-r12-zwift
+     (https://github.com/DevanMetz/colmi-r12-zwift). MIT License,
+     Copyright (c) 2026 Devan Metz. Used for the ring's firmware image
+     layout and update frames.
+  d. atc1441, ATC_RF03_Ring (https://github.com/atc1441/ATC_RF03_Ring).
+     GNU General Public License v3.0. Its findings on the ring's firmware,
+     and the discussion in its issue 24, showed that the raw-sensor rate is
+     set inside the firmware. In that issue, halsbox found the byte that
+     sets this rate in the R02 firmware.
+  e. Tools that are installed separately and are not part of this
+     repository. The main ones are bleak by Henrik Blidh
+     (https://github.com/hbldh/bleak, MIT License), used by the PC script in
+     pc/ and by third_party/edgeimpulse-colmi-r02/ring.py, and the Capstone
+     disassembly framework by Nguyen Anh Quynh
+     (https://github.com/capstone-engine/capstone, BSD 3-Clause License,
+     Copyright (c) 2013 COSEINC), used by the firmware tools in firmware/.
+     THIRD_PARTY_NOTICES.md lists all of them with their licenses.
+  f. Code that keeps its own license: the Kotlin standard library
+     (JetBrains s.r.o. and Kotlin Programming Language contributors,
+     Apache License 2.0) and the JetBrains Java Annotations 13.0 that it
+     brings in (JetBrains s.r.o., Apache License 2.0), which are built into
+     every copy of the app, and the Gradle wrapper files in this repository
+     (the Gradle authors, Apache License 2.0). The Apache License text is in
+     THIRD_PARTY_NOTICES.md.
+
+Apart from third_party/, the Kotlin standard library, the JetBrains Java
+Annotations and the Gradle wrapper files, no code from these works is in
+this repository or in the app.
+Section 1 covers the Owner's own code, patches, documents and results. It
+does not cover these works, or the facts and methods their authors
+published.
+
+3. What you may do
+
+Subject to the conditions in Sections 4 and 5, anyone may, free of charge:
+
+  a. view, study and check the Software;
   b. build, install and run the app to record data for their own research,
      teaching or learning;
   c. modify the code for their own research, teaching or learning;
   d. use data and results obtained with the Software in reports, theses and
-     publications, provided the Software is credited as below.
+     publications, provided the Software is credited as below;
+  e. fork this repository on GitHub, as GitHub's Terms of Service allow for
+     public repositories, provided the fork keeps this license, the notices
+     and the credits unchanged. A fork may hold only the files of this
+     repository and your changes to them. It may not hold or release an APK
+     or a firmware image (Section 5(c)).
 
-3. Conditions
+4. Conditions
 
-  a. Attribution. Every use under Section 2(d) must credit the Software as
+  a. Attribution. Every use under Section 3(d) must credit the Software as
      "Modal Ring, developed by Jovdat Babazade".
-  b. Notices. This copyright notice and this license must be kept in every
-     copy of the Software or of any substantial part of it.
-  c. Modified versions must be clearly marked as modified, must keep the
-     Owner's credit, and may not be presented as an independent work.
+  b. Credit to related work. A report or publication that describes the
+     ring protocol or the firmware method must also cite the related work
+     in Section 2 that it relies on.
+  c. Notices. This copyright notice, this license and THIRD_PARTY_NOTICES.md,
+     with the credits to the authors in Section 2, must be kept in every copy
+     of the Software or of any substantial part of it, including forks.
+  d. Modified versions must be clearly marked as modified, must keep the
+     Owner's credit and the credits in Section 2, and may not be presented
+     as an independent work.
 
-4. What you may not do
+5. What you may not do
 
   a. Claim, state or imply that you, or anyone other than the Owner, wrote,
      developed or own the Software or any part of it, including the firmware
      patches and the methods in them.
-  b. Remove, alter or hide the Owner's name, this notice or this license.
+  b. Remove, alter or hide the Owner's name, the credits to the authors in
+     Section 2, this notice or this license.
   c. Republish, redistribute, sublicense or sell the Software, any build
      (APK) of it, any firmware image built with it, or modified versions of
      any of these, in whole or in part, without the Owner's prior written
-     permission.
-  d. Use the Software, or any part of it, in a commercial product or service
-     without the Owner's prior written permission.
+     permission. The only exception is a GitHub fork allowed in Section
+     3(e). A fork may hold only the files of this repository and your
+     changes to them. It may not hold or release an APK or a firmware image.
+  d. Use the Software, or any part of it, for any commercial purpose without
+     the Owner's prior written permission. This includes use in a
+     commercial product or service, in paid work for others, and in a
+     company's own commercial research and development.
 
-5. Ring firmware
+6. Ring firmware
 
 The ring maker's firmware, and every image built from it by the patch
 builders, contain the maker's code. They are not in this repository and are
@@ -59,20 +126,20 @@ and flash an image only from your own copy of the stock firmware and only on
 your own ring, at your own risk. Flashing modified firmware can make a ring
 unusable; no wired rescue is known.
 
-6. Permission requests
+7. Permission requests
 
 Requests for any use not granted above must be made to the Owner through
 https://github.com/covdetbaba. Permission is valid only when given in writing
 by the Owner and only within the scope stated in it.
 
-7. Enforcement
+8. Enforcement
 
 Any use that breaks the conditions of this license, including any claim of
 authorship or ownership of the Software, ends all rights granted by it and
 infringes the Owner's rights. The Owner reserves all rights and remedies
 available under applicable copyright and intellectual property law.
 
-8. No warranty
+9. No warranty
 
 The Software is provided "as is", without warranty of any kind, express or
 implied, including fitness for a particular purpose, the completeness of any

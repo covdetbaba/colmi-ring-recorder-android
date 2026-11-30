@@ -12,6 +12,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.concurrent.thread
 
 /** Recording settings: cards of choices in the app's dark look. */
 class SettingsActivity : Activity() {
@@ -115,14 +116,23 @@ class SettingsActivity : Activity() {
             addView(title("About and license"))
             addView(help("Modal Ring ${BuildConfig.VERSION_NAME}\n" +
                 "Copyright (c) 2026 Jovdat Babazade. All rights reserved.\n\n" +
-                "Attribution-required, ownership-retained license: people given access may build, run and modify it " +
+                "Attribution-required, ownership-retained license. The source is public at " +
+                "github.com/covdetbaba/colmi-ring-recorder-android: anyone may read it, build, run and modify it " +
                 "for their own research, teaching or learning, and publish results with the credit \"Modal Ring, " +
-                "developed by Jovdat Babazade\". No redistribution of the code, the app or firmware images, no " +
-                "commercial use and no claim of authorship without written permission. The full text is the " +
-                "LICENSE file in the repository.\n\n" +
-                "Ring protocol learned from tahnok/colmi_r02_client (MIT) and Edge Impulse's colmi-r02 example " +
-                "(Clear BSD); firmware image layout from DevanMetz/colmi-r12-zwift (MIT). The ring's firmware " +
-                "belongs to its maker. COLMI is a name of its owner, who does not make or endorse this app."))
+                "developed by Jovdat Babazade\". No redistribution of the code outside GitHub forks, no " +
+                "redistribution of the APK or firmware images, no commercial use and no claim of authorship " +
+                "without written permission.\n\n" +
+                "Built on the work of:\n" +
+                "• Wesley Ellis, colmi_r02_client (MIT): the ring's packet format and commands\n" +
+                "• Edge Impulse Inc., example-data-collection-colmi-r02 (Clear BSD): the raw-sensor stream\n" +
+                "• Devan Metz, colmi-r12-zwift (MIT): the firmware image layout\n" +
+                "• atc1441, ATC_RF03_Ring (GPL-3.0): findings on the ring firmware\n" +
+                "Their work remains theirs.\n\n" +
+                "The app carries the Kotlin standard library and the JetBrains Java Annotations it brings in " +
+                "(JetBrains, Apache License 2.0). The ring's firmware belongs to its maker. COLMI is a name of " +
+                "its owner, who does not make or endorse this app."))
+            addView(kit.pill("Read the license and notices", Pal.MINT) { showLicense() },
+                LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = px(14) })
         })
 
         //buttons
@@ -137,6 +147,40 @@ class SettingsActivity : Activity() {
         for (sw in listOf(swOptical, swPackets, swAlerts, swPauseHr)) sw.setOnCheckedChangeListener { _, _ -> store() }
 
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
+        loadLicense()
+    }
+
+    /** The full LICENSE and THIRD_PARTY_NOTICES.md (copies in res/raw), read once off the main thread. */
+    @Volatile private var licenseText = ""
+
+    private fun loadLicense() {
+        val res = resources
+        thread(name = "license") {
+            fun raw(id: Int) = try { res.openRawResource(id).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
+            val license = Notices.unwrap(raw(R.raw.license))
+            val notices = Notices.plain(raw(R.raw.third_party_notices))
+            licenseText = if (license.isEmpty() && notices.isEmpty())
+                "See LICENSE and THIRD_PARTY_NOTICES.md at github.com/covdetbaba/colmi-ring-recorder-android."
+            else listOf(license, notices).filter { it.isNotEmpty() }.joinToString("\n\n* * *\n\n")
+        }
+    }
+
+    /** The license and notices in a scrollable dialog. */
+    private fun showLicense() {
+        val body = licenseText
+        if (body.isEmpty()) {
+            Toast.makeText(this, "Still reading the text. Try again in a moment.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val t = kit.text(13f, Pal.TEXT2).apply {
+            text = body
+            setLineSpacing(kit.px(3).toFloat(), 1f)
+            setTextIsSelectable(true)
+            setPadding(kit.px(22), kit.px(8), kit.px(22), kit.px(12))
+        }
+        AlertDialog.Builder(this).setTitle("License and notices")
+            .setView(ScrollView(this).apply { addView(t) })
+            .setPositiveButton("Close", null).show()
     }
 
     private fun defaults() {

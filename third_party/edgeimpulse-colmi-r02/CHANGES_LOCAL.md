@@ -2,7 +2,7 @@
 
 Cloned from https://github.com/edgeimpulse/example-data-collection-colmi-r02 (commit 289d786,
 BSD-3-Clause-Clear). Only `ring.py` was changed, plus `config.json` with the ring's address.
-`git diff` shows every change.
+Compare with `ring.py` at that upstream commit to see every change.
 
 ## Why
 

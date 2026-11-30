@@ -1,7 +1,8 @@
 # Development notes
 
 How the app is built, how the code is laid out, how it is tested, and what changed in each version.
-The app is plain Kotlin with no third-party libraries (JUnit for the JVM tests only).
+The app is plain Kotlin with no third-party libraries beyond the Kotlin standard library and the JetBrains annotations
+it brings in (JUnit for the JVM tests only).
 
 ## Toolchain
 
@@ -17,14 +18,14 @@ The app is plain Kotlin with no third-party libraries (JUnit for the JVM tests o
 Set the SDK path in `local.properties` (`sdk.dir=...`; Android Studio writes it) or `ANDROID_HOME`.
 
 ```powershell
-.\gradlew testDebugUnitTest        # 46 JVM tests
+.\gradlew testDebugUnitTest        # 57 JVM tests
 .\gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk (has the USB test hook)
 .\gradlew assembleRelease          # app/build/outputs/apk/release/app-release.apk
 ```
 
-**Windows PATH quirk.** On the development PC the system PATH holds a stray double quote
-(`C:\Program Files\dotnet"`). It breaks Gradle's forked test JVM. Strip it in the build shell
-only: `$env:Path = ($env:Path -replace '"','')`, then run Gradle. Do not edit the system PATH for this.
+**Windows PATH quirk.** If the Windows PATH holds a stray double quote (for example
+`C:\Program Files\dotnet"`), Gradle's forked test JVM fails. Strip it in the build shell
+only: `$env:Path = ($env:Path -replace '"','')`, then run Gradle.
 
 ### Signing
 
@@ -38,8 +39,9 @@ An APK signed with a different key cannot install over the one on the phone: uni
 ### Continuous integration
 
 `.github/workflows/android.yml` runs on every push and pull request: JDK 17, the unit tests, a debug
-and a release build. The debug APK and the test reports are kept as run artifacts. CI has no
-release key, so its release APK is unsigned.
+and a release build. The test reports are kept as run artifacts. The APKs are not: the debug build
+has the USB test hook and the firmware flasher, and the license does not allow APKs to be passed on.
+CI has no release key, so its release APK is unsigned.
 
 ## Code map (`app/src/main/java/colmi/recorder/`)
 
@@ -54,7 +56,8 @@ release key, so its release APK is unsigned.
 | `RecordingService.kt` | Foreground service (type connectedDevice) while a ring is held or recording; partial wake lock only while recording (`setAwake`); notification text. |
 | `Storage.kt` | Export to `Documents/<folder>/...` through MediaStore. |
 | `Settings.kt` | `RingSettings` (SharedPreferences `ring_settings`): rate, duration, folder, file toggles, alerts, watchdog, charger alert, packing, counts per g. |
-| `SettingsActivity.kt` | The Settings screen: cards with a rate selector, duration presets, switches and fields (built in code, no XML layouts). |
+| `SettingsActivity.kt` | The Settings screen: cards with a rate selector, duration presets, switches and fields (built in code, no XML layouts). The About and license card lists the credits and opens the full LICENSE and notices. |
+| `Notices.kt` | Pure Kotlin, from Triple Recorder: LICENSE and THIRD_PARTY_NOTICES.md (copies in `res/raw/license.txt` and `res/raw/third_party_notices.md`) as text for the phone screen (`unwrap`, `plain`). |
 | `MainActivity.kt` | Main screen: a `RingCard` per ring, one Record/Stop button with the timer, settings chips, the live signal card while recording, Scan, Connect/Disconnect, Share last recording, the Activity log. Connects the paired rings when it opens. Debug-only USB test hook. |
 | `Ui.kt` | The look: `Pal` (dark palette, one colour per ring state, chart colours), `Kit` (cards, pills, chips, inputs), `Segmented` (a row of choices). |
 | `Views.kt` | Views drawn in code: `RingView` (the state circle with the battery), `RecordButton` (dot / square / spinner), `WaveView` (live x/y/z, 5 s, eased auto-scale), `IconView` (settings and back icons), `RingCard`. |
@@ -105,7 +108,7 @@ release key, so its release APK is unsigned.
 
 ## Tests
 
-46 JVM tests in `app/src/test/java/colmi/recorder/`, run with `.\gradlew testDebugUnitTest`.
+57 JVM tests in `app/src/test/java/colmi/recorder/`, run with `.\gradlew testDebugUnitTest`.
 
 - `ProtocolTest` (15): checksums, start packets with rate codes, battery, refused, bad checksum,
   RT12 readings against gravity, R02 12-bit decode with the sign fixed, PPG/SpO2, Stage A/A2/B pair
@@ -125,6 +128,10 @@ release key, so its release APK is unsigned.
   one charger alert and comes back; a handover while still connecting lets the recording connect; Record
   right after the ring is put on its charger is refused (the keeper asks the ring at once).
 - `OtaTest` (3): CRC-16/MODBUS test vector and frame layout.
+- `RetimeTest` (5) and `RetimePauseTest` (2): the streaming re-timing (`Retime.kt`).
+- `NoticesTest` (4): the `res/raw` copies equal the root LICENSE and THIRD_PARTY_NOTICES.md (line endings
+  ignored), the license reads as the About card shows it (copyright line, the credited authors, list items on
+  their own lines), and small `unwrap` and `plain` examples.
 
 ## Testing on a phone (debug build, USB)
 
@@ -174,6 +181,7 @@ All dates 2026-11-25 unless noted; 1.6 to 1.9 are 2026-11-26.
 | 1.9 | Lossless 100 Hz with ring firmware Stage G: the app watches the link speed (Android's connection-update callback) and asks for the fast interval again when the ring slows it, pauses the ring's heart-rate log during recordings and puts it back at Stop (Settings switch, on by default; restored after an app kill too), logs the link interval in the summary. Debug hook `send` (raw command, replies logged). |
 | 1.9.1 | (2026-11-27) Knows patched firmware by its version (odd 1.01.NN, so Stage H 1.01.15). Each sample keeps its own packet's arrival time (a catch-up burst from Stage H firmware had taken its first packet's time); streaming re-timing (`Retime.kt`, from Triple Recorder) that splits only at sample-number jumps or a timeline shift after a pause; optical and packet files off by default. |
 | 1.9.2 | (2026-11-28) License (attribution-required, ownership-retained) and third-party notices; About and license card in Settings. |
+| 1.9.3 | (2026-11-29) Repository made public. Anyone may read, build, run and modify it for research, teaching or learning, and fork it on GitHub. A fork holds only the repository's files and the changes to them, never an APK or a firmware image. No commercial use without written permission, including paid work for others and a company's own commercial research and development. The license names the related work of Wesley Ellis, Edge Impulse, Devan Metz and atc1441 (with halsbox's finding in its issue 24), the separately installed tools (bleak, Capstone, matplotlib, pandas, requests) and the Apache-2.0 code (Kotlin standard library, JetBrains Java Annotations, Gradle wrapper), and every copy keeps these credits. The About card lists the credits one per line and opens the full LICENSE and notices (copies in `res/raw`, checked by `NoticesTest`). CI no longer keeps the debug APK. 57 tests. |
 
 ## Ideas for later
 

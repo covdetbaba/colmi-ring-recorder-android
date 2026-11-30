@@ -49,6 +49,11 @@ the one on the ring. Whether equal or lower counters are refused was not tested.
 - Each tick the callback sends `A1 01`, `A1 02`, `A1 03`, `A1 05` once. `A1 03` copies the newest
   sample from a RAM ring buffer at 0x0020BE00 (82 samples x 6 bytes, write offset at +8, data at +0x0C).
 
+Credit: on the R02 ring, the discussion in atc1441/ATC_RF03_Ring issue 24
+(https://github.com/atc1441/ATC_RF03_Ring/issues/24) showed that the raw-sensor rate is a constant in the
+firmware. There, halsbox found the byte of R02 firmware 3.00.06 that sets the delay between raw-sensor
+notifications, loaded by the same `movs #0x7d ; lsls #3` pair. This study finds the same for the RT12.
+
 ## 3. What the ring measures inside
 
 - Accelerometer: ST LIS2DW12 (WHO_AM_I 0x44) on I2C address 0x19. Register read/write helpers
@@ -215,7 +220,7 @@ segment break). While streaming, the ring does no step counting, gestures or hea
 
 ### Stage H: no slow link, a sender that catches up (1.01.15)
 
-With the Yost IMUs of the Modal Field app on the same phone, Stage G still lost samples now and then. Found
+With the Yost IMUs of the Triple Recorder app (https://github.com/covdetbaba/triple-recorder-android) on the same phone, Stage G still lost samples now and then. Found
 2026-11-27 (three independent searches of the code, two of them agreeing on the same call):
 
 1. **The slow link is an idle timeout.** Every phone command except 0x43/0x48 resets the 1 s timer

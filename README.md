@@ -7,7 +7,7 @@ chooses: 12.5, 25, 50 or 100 Hz.
 
 | Part | State (2026-11-27) |
 |---|---|
-| Android app | Modal Ring 1.9.1, tested on a Samsung Galaxy A26 (Android 16) |
+| Android app | Modal Ring 1.9.3, tested on a Samsung Galaxy A26 (Android 16) |
 | Ring firmware | patched `RT12CR2_1.01.15` (Stage H: G + never asks for a slow link while streaming, and its sender catches up after a Bluetooth pause) on the test ring; stock-code recovery image `1.01.16` |
 | Measured rates | 12.505 / 24.992 / 49.987 / 99.907 Hz for 12.5 / 25 / 50 / 100 Hz, 0 samples missed |
 | 100 Hz, 4 min, ring moving | 23977 samples, 0 missed, one unbroken segment at 99.79 Hz (Stage G + app 1.9) |
@@ -47,7 +47,7 @@ chooses: 12.5, 25, 50 or 100 Hz.
 Needs JDK 17 and the Android SDK (platform 34). The Gradle wrapper fetches Gradle 8.9.
 
 ```powershell
-.\gradlew testDebugUnitTest      # 46 JVM tests
+.\gradlew testDebugUnitTest      # 57 JVM tests
 .\gradlew assembleRelease        # app/build/outputs/apk/release/
 ```
 
@@ -58,7 +58,7 @@ tested by GitHub Actions ([.github/workflows/android.yml](.github/workflows/andr
 ## Repository layout
 
 ```
-app/                      Android app (Kotlin, no third-party libraries)
+app/                      Android app (Kotlin, no third-party libraries beyond the Kotlin standard library and the JetBrains annotations it brings in)
   src/main/java/colmi/recorder/   Protocol, Ble, Hold (held link), RingSession, Core, Settings, UI, OTA
   src/test/java/colmi/recorder/   JVM tests with a simulated ring
 tools/                    phone_run.py, phone_stress.py, ota_run.py (adb test drivers), plot_rates.py
@@ -82,16 +82,34 @@ It talks to the ring over its own Bluetooth commands and does not use the vendor
 
 ## Credits
 
-- Packet format and commands: [tahnok/colmi_r02_client](https://github.com/tahnok/colmi_r02_client),
-  [edgeimpulse/example-data-collection-colmi-r02](https://github.com/edgeimpulse/example-data-collection-colmi-r02).
-- Firmware image format and update frames: [DevanMetz/colmi-r12-zwift](https://github.com/DevanMetz/colmi-r12-zwift) (MIT; format read, no code copied).
-- `third_party/edgeimpulse-colmi-r02/ring.py` is Edge Impulse's code under the Clear BSD License,
-  with local changes listed next to it.
+Modal Ring builds on the published work of these authors. Their work remains theirs, under their own licenses.
+
+- Wesley Ellis, [colmi_r02_client](https://github.com/tahnok/colmi_r02_client) (MIT): the ring's packet format and commands.
+- Edge Impulse Inc., [example-data-collection-colmi-r02](https://github.com/edgeimpulse/example-data-collection-colmi-r02)
+  (Clear BSD): the raw-sensor stream commands. `third_party/edgeimpulse-colmi-r02/ring.py` is their code under the
+  Clear BSD License, with local changes listed next to it.
+- Devan Metz, [colmi-r12-zwift](https://github.com/DevanMetz/colmi-r12-zwift) (MIT): the firmware image format and
+  update frames (format read, no code copied).
+- atc1441, [ATC_RF03_Ring](https://github.com/atc1441/ATC_RF03_Ring) (GPL-3.0): findings on the ring firmware. Its
+  [issue 24](https://github.com/atc1441/ATC_RF03_Ring/issues/24) showed that the raw-sensor rate is set inside the
+  firmware. In that issue, halsbox found the byte that sets it in the R02 firmware (read only, nothing copied).
+- Inside the app: the Kotlin standard library and the
+  [JetBrains Java Annotations](https://github.com/JetBrains/java-annotations) 13.0 it brings in (JetBrains, Apache 2.0).
+  In this repository: the Gradle wrapper files (Gradle authors, Apache 2.0).
+- Tools installed separately: [bleak](https://github.com/hbldh/bleak) by Henrik Blidh (MIT) for the PC script and
+  `ring.py`, [Capstone](https://github.com/capstone-engine/capstone) by Nguyen Anh Quynh (BSD 3-Clause) for the
+  firmware tools, and matplotlib, pandas and requests for the plots and `ring.py`. Gradle fetches JUnit 4.13.2
+  (Eclipse Public License 1.0) for the tests. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists them all.
 
 ## License
 
 Copyright (c) 2026 Jovdat Babazade. Attribution-required, ownership-retained license: see [LICENSE](LICENSE).
-In short: people given access may build, run and modify it for their own research, teaching or learning, and
-publish results with the credit "Modal Ring, developed by Jovdat Babazade". No redistribution of the code, the APK
-or firmware images, no commercial use and no claim of authorship without written permission.
-`third_party/edgeimpulse-colmi-r02/` keeps its own license; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+In short: the repository is public, and anyone may read and check it, build, run and modify it for their own
+research, teaching or learning, and publish results with the credit "Modal Ring, developed by Jovdat Babazade".
+Keep the credits to the authors above in every copy and fork. No redistribution of the code outside GitHub forks,
+no redistribution of the APK or firmware images, no commercial use and no claim of authorship without written
+permission.
+
+Two parts keep their own licenses: `third_party/edgeimpulse-colmi-r02/` (The Clear BSD License) and the Gradle
+wrapper files `gradlew`, `gradlew.bat` and `gradle/wrapper/` (Apache License 2.0). See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
