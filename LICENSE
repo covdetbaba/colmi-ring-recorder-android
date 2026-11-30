@@ -1,4 +1,5 @@
 Copyright (c) 2026 Jovdat Babazade. All rights reserved.
+Contributions are copyright their contributors, listed in CONTRIBUTORS.md.
 
 MODAL RING - ATTRIBUTION-REQUIRED, OWNERSHIP-RETAINED LICENSE
 
@@ -6,7 +7,8 @@ This repository is public so that anyone can read and check Modal Ring and
 use it under the terms below. This license covers everything in this
 repository except the folder third_party/ and the Gradle wrapper files, which
 keep their own licenses. It does not cover the work of the other authors
-named in Section 2, which remains theirs.
+named in Section 2, which remains theirs. Contributions by other people are
+covered as Section 6 says.
 
 1. Ownership
 
@@ -16,10 +18,13 @@ third-party license texts quoted in THIRD_PARTY_NOTICES.md, including
 the Android application, its source code, the firmware patch builders and the
 patch designs they produce, the protocol and firmware documentation, tools,
 test records and figures (together, the "Software"), are the original work and
-intellectual property of Jovdat Babazade (the "Owner"). The Software is
-protected by copyright law and international treaties. Ownership of the
-Software, and every right not expressly granted below, remains with the Owner.
-Using the Software does not transfer any ownership or authorship to the user.
+intellectual property of Jovdat Babazade (the "Owner"), except the
+contributions of other people, whose copyright stays with their authors as
+Section 6 says. The Software is protected by copyright law and international
+treaties. Ownership of the Software, apart from each contributor's copyright
+in their own contribution, and every right not expressly granted below,
+remain with the Owner. Using the Software does not transfer any ownership or
+authorship to the user.
 
 2. Related work by other authors
 
@@ -84,6 +89,9 @@ Subject to the conditions in Sections 4 and 5, anyone may, free of charge:
      and the credits unchanged. A fork may hold only the files of this
      repository and your changes to them. It may not hold or release an APK
      or a firmware image (Section 5(c)).
+  f. modify the Software to offer a contribution to it under Section 6, and
+     send it to the Owner by a pull request, a patch or an issue. Offering a
+     contribution is not by itself a commercial use under Section 5(d).
 
 4. Conditions
 
@@ -92,32 +100,83 @@ Subject to the conditions in Sections 4 and 5, anyone may, free of charge:
   b. Credit to related work. A report or publication that describes the
      ring protocol or the firmware method must also cite the related work
      in Section 2 that it relies on.
-  c. Notices. This copyright notice, this license and THIRD_PARTY_NOTICES.md,
-     with the credits to the authors in Section 2, must be kept in every copy
-     of the Software or of any substantial part of it, including forks.
+  c. Notices. This copyright notice, this license, CONTRIBUTORS.md and
+     THIRD_PARTY_NOTICES.md, with the credits to the contributors and to the
+     authors in Section 2, must be kept in every copy of the Software or of
+     any substantial part of it, including forks.
   d. Modified versions must be clearly marked as modified, must keep the
-     Owner's credit and the credits in Section 2, and may not be presented
-     as an independent work.
+     Owner's credit, the contributors' credits and the credits in Section 2,
+     and may not be presented as an independent work.
 
 5. What you may not do
 
   a. Claim, state or imply that you, or anyone other than the Owner, wrote,
      developed or own the Software or any part of it, including the firmware
-     patches and the methods in them.
-  b. Remove, alter or hide the Owner's name, the credits to the authors in
-     Section 2, this notice or this license.
+     patches and the methods in them. This does not apply to contributions.
+     Anyone may say, as CONTRIBUTORS.md records, that a contributor wrote
+     their own contributions and holds the copyright in them (Section 6).
+  b. Remove, alter or hide the Owner's name, the contributors' names, the
+     credits to the authors in Section 2, this notice or this license.
   c. Republish, redistribute, sublicense or sell the Software, any build
      (APK) of it, any firmware image built with it, or modified versions of
      any of these, in whole or in part, without the Owner's prior written
-     permission. The only exception is a GitHub fork allowed in Section
-     3(e). A fork may hold only the files of this repository and your
-     changes to them. It may not hold or release an APK or a firmware image.
+     permission. The only exceptions are a GitHub fork allowed in Section
+     3(e) and a contribution sent under Section 3(f). A fork may hold only
+     the files of this repository and your changes to them. It may not hold
+     or release an APK or a firmware image.
   d. Use the Software, or any part of it, for any commercial purpose without
      the Owner's prior written permission. This includes use in a
      commercial product or service, in paid work for others, and in a
      company's own commercial research and development.
 
-6. Ring firmware
+6. Contributions
+
+A contribution is any code, documentation, data, figure or other material
+that a person other than the Owner adds to this repository or offers for it,
+by a push, a pull request, a patch or in any other way. The person who makes
+it is a contributor. By making a contribution, the contributor agrees to this
+section. Material marked "not a contribution" when it is offered is not a
+contribution.
+
+  a. Copyright and credit. Each contributor keeps the copyright in their own
+     contribution. Once the Owner accepts or uses it, the contributor is
+     credited for it by name in CONTRIBUTORS.md and in the history of this
+     repository. The credit stays if the contribution is later changed or
+     removed. That credit is part of this notice and must be kept like the
+     Owner's (Sections 4 and 5).
+  b. License to the Owner. Each contributor gives the Owner a permanent,
+     worldwide, non-exclusive and irrevocable license, free of charge, to
+     use, copy, modify, publish, distribute, sublicense and sell their
+     contribution for any purpose, as part of Modal Ring and of works built
+     from Modal Ring. This includes releasing it under other license terms
+     together with Modal Ring. Under any terms, the contributor's credit (a)
+     stays with the contribution. As far as the law allows, the contributor
+     will not use moral rights to object to the Owner's changes.
+  c. Everyone else. Everyone else may use a contribution only as part of
+     the Software, under this license, unless its contributor gives them
+     other terms for what the contributor wrote.
+  d. Modal Ring stays the Owner's. Modal Ring as a whole, its name, its
+     overall design and the direction of its development remain with the
+     Owner. The Owner decides which contributions are accepted. A
+     contribution does not make anyone an owner of Modal Ring.
+  e. Own work. Each contributor confirms that their contribution is their
+     own work, or that they have the right to submit it. Material by others
+     is not part of anyone's contribution and is not covered by this
+     license. It keeps its own license, which must allow it to be shipped
+     with Modal Ring under this license. It must be marked where it is, with
+     its source and license, and listed in THIRD_PARTY_NOTICES.md.
+  f. Own use. A contributor may still use what they wrote themselves in
+     any other way they choose. Sections 5(c) and 5(d) do not limit that.
+     This does not cover the Owner's code, or any other part of the
+     Software, that the contribution changes or relies on.
+  g. No warranty. A contribution is given "as is", without warranty of any
+     kind, as Section 10 says for the Software.
+  h. Patents. If a contributor holds a patent that their contribution
+     uses, they give the Owner, and everyone who uses the Software under
+     this license, a license under that patent for that use, free of
+     charge.
+
+7. Ring firmware
 
 The ring maker's firmware, and every image built from it by the patch
 builders, contain the maker's code. They are not in this repository and are
@@ -126,23 +185,28 @@ and flash an image only from your own copy of the stock firmware and only on
 your own ring, at your own risk. Flashing modified firmware can make a ring
 unusable; no wired rescue is known.
 
-7. Permission requests
+8. Permission requests
 
 Requests for any use not granted above must be made to the Owner through
 https://github.com/covdetbaba. Permission is valid only when given in writing
 by the Owner and only within the scope stated in it.
 
-8. Enforcement
+9. Enforcement
 
 Any use that breaks the conditions of this license, including any claim of
-authorship or ownership of the Software, ends all rights granted by it and
-infringes the Owner's rights. The Owner reserves all rights and remedies
-available under applicable copyright and intellectual property law.
+authorship or ownership of the Software beyond what Section 6 allows, ends
+all rights granted by it. Such use infringes the rights of the Owner and of
+the contributors whose work it uses. Each contributor lets the Owner enforce
+this license for their contribution. The Owner reserves all rights and
+remedies available under applicable copyright and intellectual property law.
+Ending these rights does not end the license a contributor gave the Owner in
+Section 6(b).
 
-9. No warranty
+10. No warranty
 
 The Software is provided "as is", without warranty of any kind, express or
 implied, including fitness for a particular purpose, the completeness of any
 recording, and the safety of the ring or its firmware. In no event shall the
-Owner be liable for any claim, damages or other liability arising from the
-Software or its use, including lost data and damaged devices.
+Owner or any contributor be liable for any claim, damages or other liability
+arising from the Software or its use, including lost data and damaged
+devices.

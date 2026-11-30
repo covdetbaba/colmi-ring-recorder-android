@@ -25,6 +25,8 @@ class NoticesTest {
         //res/raw holds copies: after a change to LICENSE or THIRD_PARTY_NOTICES.md, copy it again
         assertEquals("res/raw/license.txt differs from LICENSE",
             text(File(r, "LICENSE")), text(File(app(r), "src/main/res/raw/license.txt")))
+        assertEquals("res/raw/contributors.md differs from CONTRIBUTORS.md",
+            text(File(r, "CONTRIBUTORS.md")), text(File(app(r), "src/main/res/raw/contributors.md")))
         assertEquals("res/raw/third_party_notices.md differs from THIRD_PARTY_NOTICES.md",
             text(File(r, "THIRD_PARTY_NOTICES.md")), text(File(app(r), "src/main/res/raw/third_party_notices.md")))
     }

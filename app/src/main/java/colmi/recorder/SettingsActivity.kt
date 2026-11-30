@@ -115,7 +115,8 @@ class SettingsActivity : Activity() {
         root.addView(kit.card().apply {
             addView(title("About and license"))
             addView(help("Modal Ring ${BuildConfig.VERSION_NAME}\n" +
-                "Copyright (c) 2026 Jovdat Babazade. All rights reserved.\n\n" +
+                "Copyright (c) 2026 Jovdat Babazade. All rights reserved.\n" +
+                "Contributions are copyright their contributors, listed in CONTRIBUTORS.md.\n\n" +
                 "Attribution-required, ownership-retained license. The source is public at " +
                 "github.com/covdetbaba/colmi-ring-recorder-android: anyone may read it, build, run and modify it " +
                 "for their own research, teaching or learning, and publish results with the credit \"Modal Ring, " +
@@ -128,6 +129,9 @@ class SettingsActivity : Activity() {
                 "• Devan Metz, colmi-r12-zwift (MIT): the firmware image layout\n" +
                 "• atc1441, ATC_RF03_Ring (GPL-3.0): findings on the ring firmware\n" +
                 "Their work remains theirs.\n\n" +
+                "Contributors keep the copyright in their own contributions and are credited in CONTRIBUTORS.md " +
+                "(shown with the license and notices below). " +
+                "Modal Ring as a whole stays the owner's (LICENSE Section 6).\n\n" +
                 "The app carries the Kotlin standard library and the JetBrains Java Annotations it brings in " +
                 "(JetBrains, Apache License 2.0). The ring's firmware belongs to its maker. COLMI is a name of " +
                 "its owner, who does not make or endorse this app."))
@@ -150,7 +154,7 @@ class SettingsActivity : Activity() {
         loadLicense()
     }
 
-    /** The full LICENSE and THIRD_PARTY_NOTICES.md (copies in res/raw), read once off the main thread. */
+    /** The full LICENSE, CONTRIBUTORS.md and THIRD_PARTY_NOTICES.md (copies in res/raw), read once off the main thread. */
     @Volatile private var licenseText = ""
 
     private fun loadLicense() {
@@ -158,10 +162,11 @@ class SettingsActivity : Activity() {
         thread(name = "license") {
             fun raw(id: Int) = try { res.openRawResource(id).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
             val license = Notices.unwrap(raw(R.raw.license))
+            val contributors = Notices.plain(raw(R.raw.contributors))
             val notices = Notices.plain(raw(R.raw.third_party_notices))
             licenseText = if (license.isEmpty() && notices.isEmpty())
-                "See LICENSE and THIRD_PARTY_NOTICES.md at github.com/covdetbaba/colmi-ring-recorder-android."
-            else listOf(license, notices).filter { it.isNotEmpty() }.joinToString("\n\n* * *\n\n")
+                "See LICENSE, CONTRIBUTORS.md and THIRD_PARTY_NOTICES.md at github.com/covdetbaba/colmi-ring-recorder-android."
+            else listOf(license, contributors, notices).filter { it.isNotEmpty() }.joinToString("\n\n* * *\n\n")
         }
     }
 

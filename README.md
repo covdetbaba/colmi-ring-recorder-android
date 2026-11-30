@@ -7,7 +7,7 @@ chooses: 12.5, 25, 50 or 100 Hz.
 
 | Part | State (2026-11-27) |
 |---|---|
-| Android app | Modal Ring 1.9.3, tested on a Samsung Galaxy A26 (Android 16) |
+| Android app | Modal Ring 1.9.4, tested on a Samsung Galaxy A26 (Android 16) |
 | Ring firmware | patched `RT12CR2_1.01.15` (Stage H: G + never asks for a slow link while streaming, and its sender catches up after a Bluetooth pause) on the test ring; stock-code recovery image `1.01.16` |
 | Measured rates | 12.505 / 24.992 / 49.987 / 99.907 Hz for 12.5 / 25 / 50 / 100 Hz, 0 samples missed |
 | 100 Hz, 4 min, ring moving | 23977 samples, 0 missed, one unbroken segment at 99.79 Hz (Stage G + app 1.9) |
@@ -66,6 +66,7 @@ firmware/                 patch builders (stage_*.py), Thumb assembler, disassem
 pc/                       colmi_accel.py: the first PC script (bleak, stock firmware)
 third_party/              Edge Impulse ring.py, fixed for the RT12 ring (Clear BSD License)
 docs/                     the documents above and their images
+LICENSE, THIRD_PARTY_NOTICES.md, CONTRIBUTORS.md, CONTRIBUTING.md
 ```
 
 ## Firmware warning
@@ -106,9 +107,13 @@ Modal Ring builds on the published work of these authors. Their work remains the
 Copyright (c) 2026 Jovdat Babazade. Attribution-required, ownership-retained license: see [LICENSE](LICENSE).
 In short: the repository is public, and anyone may read and check it, build, run and modify it for their own
 research, teaching or learning, and publish results with the credit "Modal Ring, developed by Jovdat Babazade".
-Keep the credits to the authors above in every copy and fork. No redistribution of the code outside GitHub forks,
+Keep the credits to the authors above, and to the contributors in CONTRIBUTORS.md, in every copy and fork. No redistribution of the code outside GitHub forks,
 no redistribution of the APK or firmware images, no commercial use and no claim of authorship without written
 permission.
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Contributors keep the copyright in their own
+work and are credited in [CONTRIBUTORS.md](CONTRIBUTORS.md). They give the owner the license in LICENSE Section 6.
+Modal Ring as a whole stays the owner's.
 
 Two parts keep their own licenses: `third_party/edgeimpulse-colmi-r02/` (The Clear BSD License) and the Gradle
 wrapper files `gradlew`, `gradlew.bat` and `gradle/wrapper/` (Apache License 2.0). See
