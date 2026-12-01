@@ -10,8 +10,8 @@ Thank you for helping. Before you push or open a pull request:
    `app/src/main/res/raw/third_party_notices.md` (NoticesTest checks the copy).
 3. In your pull request, give the name you want to be credited by and one line on what you added. The owner adds
    you to [CONTRIBUTORS.md](CONTRIBUTORS.md) when your first contribution is accepted.
-4. Work on your own branch and open a pull request, also if you have write access. The owner merges into `main`.
-   GitHub enforces this: only the owner can push to or merge into `main`, and it cannot be force-pushed or deleted.
+4. Work on your own branch and open a pull request. People with write access may also push to `main` and merge into
+   it. GitHub blocks force-pushing `main` and deleting it.
 5. Run the JVM tests (`./gradlew testDebugUnitTest`, on Windows `.\gradlew testDebugUnitTest`) and keep them
    passing.
 6. Never commit a firmware image (`*.bin`), a signing key or a password.
