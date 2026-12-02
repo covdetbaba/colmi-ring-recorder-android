@@ -1,69 +1,80 @@
 # Local changes to ring.py (2026-11-25)
 
-Cloned from https://github.com/edgeimpulse/example-data-collection-colmi-r02 (commit 289d786,
-BSD-3-Clause-Clear). Only `ring.py` was changed, plus `config.json` with the ring's address.
-Compare with `ring.py` at that upstream commit to see every change.
+The code was cloned from https://github.com/edgeimpulse/example-data-collection-colmi-r02 (commit 289d786,
+BSD-3-Clause-Clear). Only `ring.py` was changed, together with `config.json`, which holds the ring's address.
+Every change can be identified by comparison with `ring.py` at that upstream commit.
 
-## Why
+## Motivation
 
-The original script did not give usable accelerometer data from this ring
-(COLMI Ring 2, hardware RT12CR2_V1.0, firmware RT12CR2_1.00.02_260929):
+The original script did not produce usable accelerometer data from this ring
+(COLMI Ring 2, hardware RT12CR2_V1.0, firmware RT12CR2_1.00.02_260929), for the following reasons:
 
-1. Wrong decoding. It unpacks each axis as the R02's 12-bit value. This ring sends a signed
-   16-bit value per axis. The 12-bit code also had a sign bug (tested bit 7, subtracted 2048).
-   Example: a still reading of (-0.873, -0.491, -0.094) g came out as (3652, 3852, 2000).
-2. The ring refuses to stream while charging (answers A1 FF). The script never checked.
-3. The ring advertises only every few seconds at about -95 dBm. The 5 s scan and 10 s
-   connect with no retry usually missed it.
-4. One dropped link ended the recording.
+1. Incorrect decoding. The script unpacks each axis as the 12-bit value of the R02. This ring sends a
+   signed 16-bit value per axis. The 12-bit decoding also contained a sign error (it tested bit 7 and
+   subtracted 2048). For example, a reading of (-0.873, -0.491, -0.094) g taken with the ring at rest
+   was decoded as (3652, 3852, 2000).
+2. The ring refuses to stream while it is charging and answers A1 FF. The script did not check for
+   this condition.
+3. The ring advertises only once every few seconds, at about -95 dBm. The original 5 s scan and 10 s
+   connection attempt, without any retry, usually missed it.
+4. A single dropped link ended the recording.
 
-## What changed
+## Changes
 
-- Decoding picks the layout from the firmware string: RT12 = signed 16-bit, 8192 counts per g.
-  Other rings = 12-bit two's complement (sign fixed), 512 counts per g. `--layout` overrides.
-- New columns in g, `acc_mag_g`, and tilt from gravity: `roll_deg`, `pitch_deg`, `tilt_ok`
-  (1 when |a| is within 0.1 g of 1 g, so the tilt is trustworthy).
-- A second file `raw_data/accel_<time>.csv` holds only the accelerometer rows.
-- Reads the battery reply. If the ring is charging it says LIFT IT OFF and waits.
-- Searches up to 60 s, 8 connect tries of 60 s each.
-- Watchdog: no accelerometer packet for 4 s -> sends the start command again.
-- Reconnects up to 3 times after a drop and keeps going until `--duration` seconds of
-  data are recorded. Each row has a `session` number.
-- Rows are flushed to disk as they arrive, so a crash keeps the data.
-- `SET_UNITS_METRICS` is no longer sent (it changes a ring setting and is not needed).
-- `--resample` is off by default. Resampling the ~1 Hz data to 50 Hz only interpolates.
-- `--plot` also draws `graphs/accel_<time>_overview.png` (g and tilt against time).
-- `save_device_address` merges into config.json instead of overwriting the saved API key.
-- pandas, matplotlib and requests load only when needed.
-- New options: `--address --scan --tries --timeout --reconnects --wait-charger --layout
+- The decoder selects the data layout from the firmware string. RT12 firmware uses signed 16-bit
+  values at 8192 counts per g. Other rings use 12-bit two's complement values (with the sign error
+  corrected) at 512 counts per g. The `--layout` option overrides this selection.
+- New columns give the acceleration in g, the magnitude `acc_mag_g` and the tilt derived from gravity:
+  `roll_deg`, `pitch_deg` and `tilt_ok`. The flag `tilt_ok` is 1 when |a| lies within 0.1 g of 1 g,
+  which indicates that the tilt estimate can be trusted.
+- A second file, `raw_data/accel_<time>.csv`, contains only the accelerometer rows.
+- The script reads the battery reply. If the ring is charging, the script prints LIFT IT OFF and waits.
+- The script scans for the ring for up to 60 s and makes 8 connection attempts of 60 s each.
+- A watchdog sends the start command again when no accelerometer packet has arrived for 4 s.
+- After a dropped link, the script reconnects up to 3 times and continues until `--duration` seconds of
+  data have been recorded. Each row carries a `session` number.
+- Rows are flushed to disk as they arrive, so that the data recorded before a crash are preserved.
+- `SET_UNITS_METRICS` is no longer sent, because it changes a ring setting and is not required.
+- `--resample` is disabled by default. Resampling the data, which arrive at about 1 Hz, to 50 Hz only
+  interpolates between samples.
+- `--plot` also produces `graphs/accel_<time>_overview.png`, which shows the acceleration in g and the
+  tilt against time.
+- `save_device_address` merges the address into config.json and no longer overwrites the saved
+  application programming interface (API) key.
+- The pandas, matplotlib and requests packages are loaded only when they are needed.
+- New command-line options: `--address --scan --tries --timeout --reconnects --wait-charger --layout
   --lsb-per-g --beep --quiet`.
-- Edge Impulse upload code is unchanged and still only runs with `--ei_upload`.
+- The Edge Impulse upload code is unchanged and still runs only with `--ei_upload`.
 
-## Not changed, on purpose
+## Deliberately unchanged
 
-- The firmware file `R02_3.00.06_FasterRawValuesMOD.bin` is for R02 hardware. This ring is
-  RT12 hardware. Flashing it could brick the ring. It was not used.
+- The firmware file `R02_3.00.06_FasterRawValuesMOD.bin` is intended for R02 hardware. This ring is
+  RT12 hardware. Flashing that file could render the ring permanently unusable. It was not used.
 
-## Limits of this ring
+## Limitations of this ring
 
-- About 1 sample per second. A byte after A1 04 does not change it (tested 00, 01, 20, 64).
-- No gyroscope. The ring has only an accelerometer, so there is no gyro data and no yaw
-  (heading). Roll and pitch come from gravity and are only right when the ring is nearly still.
-- The ring repeats the exact same reading while it is still (no noise).
+- The ring delivers about 1 sample per second. An additional byte after A1 04 does not change this
+  rate (the values 00, 01, 20 and 64 were tested).
+- The ring has no gyroscope, only an accelerometer. Consequently, no gyroscope data and no yaw
+  (heading) are available. Roll and pitch are derived from gravity and are correct only when the ring
+  is nearly stationary.
+- While the ring is stationary, it repeats exactly the same reading (no noise).
 
-## Run
+## Usage
 
 ```powershell
 cd third_party\edgeimpulse-colmi-r02
 python ring.py --duration 60 --plot --beep
 ```
 
-Ring on the charger near the PC, phone Bluetooth off. Lift it when the script says so.
-Keep it within about 20 cm of the PC: a hand around the ring can cut the weak link.
-If the link drops, put the ring back on the charger for a moment so it advertises,
-then lift it again when asked.
+Before the script is started, place the ring on its charger near the personal computer (PC) and
+switch off Bluetooth on the phone. Lift the ring off the charger when the script prompts for it.
+Keep the ring within about 20 cm of the PC, because a hand around the ring can interrupt the weak
+link. If the link drops, place the ring back on the charger briefly so that it advertises, and lift
+it again when prompted.
 
-## First real run (2026-11-25 14:45)
+## First recording (2026-11-25 14:45)
 
-`raw_data/accel_20261125_144543.csv`: 65 samples, 61 s streamed, one reconnect,
-median gap 990 ms, 32 different readings while the ring was turned, |a| 0.94 to 1.13 g.
+The file `raw_data/accel_20261125_144543.csv` contains 65 samples from 61 s of streaming, with one
+reconnection. The median interval between samples was 990 ms. While the ring was rotated, 32
+distinct readings were recorded, and |a| ranged from 0.94 to 1.13 g.

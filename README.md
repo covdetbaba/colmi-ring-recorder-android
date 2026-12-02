@@ -1,59 +1,63 @@
 # Modal Ring: accelerometer recorder for the COLMI Ring 2
 
-An Android app that records the accelerometer of a COLMI Ring 2 smart ring (hardware RT12) to CSV
-files, built for measuring human motion and vibration while walking. It comes with a firmware
-study that raises the ring's accelerometer stream from 1 sample per second to a rate the app
-chooses: 12.5, 25, 50, or 100 Hz.
+Modal Ring is an Android application that records the accelerometer of the COLMI Ring 2 smart ring (hardware
+RT12) to comma-separated values (CSV) files. It was developed for the measurement of human motion and vibration
+during walking. The repository also contains a firmware study that raises the accelerometer stream of the ring
+from 1 sample per second to a rate selected in the application: 12.5, 25, 50, or 100 Hz.
 
-| Part | State (2026-11-27) |
+| Component | Status (2026-11-27) |
 |---|---|
-| Android app | Modal Ring 1.9.4, tested on a Samsung Galaxy A26 (Android 16) |
-| Ring firmware | patched `RT12CR2_1.01.15` (Stage H: G + never asks for a slow link while streaming, and its sender catches up after a Bluetooth pause) on the test ring; stock-code recovery image `1.01.16` |
-| Measured rates | 12.505 / 24.992 / 49.987 / 99.907 Hz for 12.5 / 25 / 50 / 100 Hz, 0 samples missed |
-| 100 Hz, 4 min, ring moving | 23977 samples, 0 missed, one unbroken segment at 99.79 Hz (Stage G + app 1.9) |
-| 100 Hz next to 13 Yost IMUs and the phone (Triple Recorder app) | four runs (2 x 120 s, 2 x 60 s): sample numbers 1..N without a jump, 0 missed, one segment, link at 15 ms throughout (Stage H) |
+| Android application | Modal Ring 1.9.4, tested on a Samsung Galaxy A26 (Android 16) |
+| Ring firmware | Patched `RT12CR2_1.01.15` on the test ring (Stage H, which extends Stage G: the ring never requests slow connection parameters while streaming, and after a Bluetooth pause its packet sender transmits the queued packets until the backlog is drained). Recovery image with the stock code: `1.01.16` |
+| Measured sampling rates | 12.505 / 24.992 / 49.987 / 99.907 Hz at the nominal rates of 12.5 / 25 / 50 / 100 Hz, with 0 samples missed |
+| 100 Hz, 4 min, ring in motion | 23977 samples, 0 missed, one continuous segment at 99.79 Hz (Stage G with application 1.9) |
+| 100 Hz, recorded together with 13 Yost inertial measurement units (IMUs) and the phone (Triple Recorder application) | Four runs (2 x 120 s, 2 x 60 s): consecutive sample numbers from 1 to N, 0 missed, one segment, and a connection interval of 15 ms throughout (Stage H) |
 
 <img src="docs/images/screen_main.png" width="210" alt="Ready to record"> <img src="docs/images/screen_recording.png" width="210" alt="Recording with the live signal"> <img src="docs/images/screen_settings.png" width="210" alt="Settings">
 
 <img src="docs/images/example_rates.png" width="640" alt="Two seconds at each rate">
 
-## What it does
+## Functionality
 
-- Finds the ring even when QRing has paired it with the phone (a paired ring is kept connected by
-  Android and stops advertising; the app connects to it by address).
-- Connects the ring when the app opens and keeps it connected between recordings, so the ring never
-  goes silent. Record starts the stream at once; it never waits for the ring to come off its
-  charger (on the charger it says so and does nothing).
-- Restarts a stalled stream, reconnects after a drop and asks you to touch the ring to its charger
-  if the ring goes silent anyway.
-- Records for a set number of seconds of data, or until Stop, with the screen off.
-- Writes `accel.csv` (g, |a|, roll, pitch, raw counts, sample number, buffer slot, arrival time),
-  optional `optical.csv` and `packets.csv`, `info.txt` and `log.txt` to `Documents/Ring_logs/...`.
-- With the patched firmware: every buffered sample arrives, missing samples are counted, samples
-  the ring marks as disturbed are left out, and at Stop the samples get evenly spaced times at the
-  rate measured from the data.
+- The application finds the ring even when the QRing application has paired it with the phone. Android keeps a
+  paired ring connected, and the ring then stops advertising, so the application connects to it by its address.
+- When the application is opened, it connects to the ring and keeps the connection between recordings, so that
+  the ring never becomes unreachable over Bluetooth. Record starts the stream immediately. It never waits for
+  the ring to be removed from its charger. If the ring is on the charger, the application reports this and takes
+  no further action.
+- The application restarts a stalled stream and reconnects after a dropped connection. If the ring nevertheless
+  becomes unreachable, the application asks the user to touch the ring to its charger.
+- A recording lasts for a set number of seconds of data, or until Stop, and continues with the screen off.
+- The application writes `accel.csv` (acceleration in g, magnitude |a|, roll, pitch, raw counts, sample number,
+  buffer slot and arrival time), the optional files `optical.csv` and `packets.csv`, and `info.txt` and
+  `log.txt` to `Documents/Ring_logs/...`.
+- With the patched firmware, every buffered sample arrives and missing samples are counted. With this firmware,
+  samples that the ring marks as disturbed are also excluded, and at Stop the samples receive uniformly spaced
+  time stamps at the rate measured from the data.
 
 ## Documentation
 
 | Document | Content |
 |---|---|
-| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Install, record, settings, file columns, what to expect from each rate |
-| [docs/PROTOCOL.md](docs/PROTOCOL.md) | The ring's Bluetooth protocol: services, commands, stock and patched packets, rate codes, firmware update frames |
-| [docs/FIRMWARE.md](docs/FIRMWARE.md) | The firmware study: image format, why 1 Hz, the chip setup, Stages 0/A/A2/B/B2/B3, results, image hashes, rebuild, flash and undo |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Toolchain, build, signing, code map, how a recording works, tests, phone test scripts, version history, ideas |
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Installation, recording, settings, file columns and the characteristics of each sampling rate |
+| [docs/PROTOCOL.md](docs/PROTOCOL.md) | The Bluetooth protocol of the ring: services, commands, stock and patched packets, rate codes and firmware update frames |
+| [docs/FIRMWARE.md](docs/FIRMWARE.md) | The firmware study: image format, the cause of the 1 Hz stock rate, the accelerometer chip configuration, Stages 0/A/A2/B/B2/B3, results, image hashes, and the rebuild, flashing and reversal procedures |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Toolchain, build, signing, code map, the sequence of a recording, tests, phone test scripts, version history and future work |
 
-## Build
+## Building from source
 
-Needs JDK 17 and the Android SDK (platform 34). The Gradle wrapper fetches Gradle 8.9.
+The build requires the Java Development Kit (JDK) 17 and the Android Software Development Kit (SDK) with
+platform 34. The Gradle wrapper downloads Gradle 8.9.
 
 ```powershell
 .\gradlew testDebugUnitTest      # 57 JVM tests
 .\gradlew assembleRelease        # app/build/outputs/apk/release/
 ```
 
-Release signing reads `keystore.properties` (not in git; see `keystore.properties.example`). Without
-it the release APK is unsigned and the debug APK uses the Android debug key. Every push is built and
-tested by GitHub Actions ([.github/workflows/android.yml](.github/workflows/android.yml)).
+Release signing reads `keystore.properties`, which is not tracked in git (see `keystore.properties.example`).
+Without this file, the release Android application package (APK) is unsigned and the debug APK is signed with
+the Android debug key. GitHub Actions builds and tests every push
+([.github/workflows/android.yml](.github/workflows/android.yml)).
 
 ## Repository layout
 
@@ -71,50 +75,58 @@ LICENSE, THIRD_PARTY_NOTICES.md, CONTRIBUTORS.md, CONTRIBUTING.md
 
 ## Firmware warning
 
-Flashing modified firmware can make a ring unusable, and no wired rescue is known. The patches were
-tested on one ring. The vendor's firmware file and images built from it are not in this repository:
-the builders need your own copy of the stock file and rebuild every image byte for byte
-([docs/FIRMWARE.md](docs/FIRMWARE.md)). Each builder also writes a stock-code recovery image.
+Flashing modified firmware can render a ring unusable, and no wired recovery method is known. The patches were
+tested on a single ring. The vendor's firmware file and the images built from it are not included in this
+repository. The patch builders require the user's own copy of the stock file, from which they rebuild every image
+byte for byte ([docs/FIRMWARE.md](docs/FIRMWARE.md)). Each builder also writes a recovery image with the stock
+code.
 
-## Not affiliated
+## Disclaimer of affiliation
 
-COLMI and QRing are names of their owners. This project is not made, checked or endorsed by them.
-It talks to the ring over its own Bluetooth commands and does not use the vendor's app code.
+COLMI and QRing are names that belong to their respective owners. This project is not produced, reviewed or
+endorsed by them. It communicates with the ring through the ring's own Bluetooth commands and does not use code
+from the vendor's application.
 
 ## Credits
 
-Modal Ring builds on the published work of these authors. Their work remains theirs, under their own licenses.
+Modal Ring builds on the published work of the following authors. Their work remains their own, under their
+respective licenses.
 
-- Wesley Ellis, [colmi_r02_client](https://github.com/tahnok/colmi_r02_client) (MIT): the ring's packet format and commands.
+- Wesley Ellis, [colmi_r02_client](https://github.com/tahnok/colmi_r02_client) (MIT): the packet format and
+  commands of the ring.
 - Edge Impulse Inc., [example-data-collection-colmi-r02](https://github.com/edgeimpulse/example-data-collection-colmi-r02)
-  (Clear BSD): the raw-sensor stream commands. `third_party/edgeimpulse-colmi-r02/ring.py` is their code under the
-  Clear BSD License, with local changes listed next to it.
+  (Clear BSD): the commands of the raw-sensor stream. `third_party/edgeimpulse-colmi-r02/ring.py` is their code
+  under the Clear BSD License, with the local changes listed alongside it.
 - Devan Metz, [colmi-r12-zwift](https://github.com/DevanMetz/colmi-r12-zwift) (MIT): the firmware image format and
-  update frames (format read, no code copied).
+  the update frames (the format was read, and no code was copied).
 - atc1441, [ATC_RF03_Ring](https://github.com/atc1441/ATC_RF03_Ring) (GPL-3.0): findings on the ring firmware. Its
   [issue 24](https://github.com/atc1441/ATC_RF03_Ring/issues/24) showed that the raw-sensor rate is set inside the
-  firmware. In that issue, halsbox found the byte that sets it in the R02 firmware (read only, nothing copied).
-- Inside the app: the Kotlin standard library and the
-  [JetBrains Java Annotations](https://github.com/JetBrains/java-annotations) 13.0 it brings in (JetBrains, Apache 2.0).
-  In this repository: the Gradle wrapper files (Gradle authors, Apache 2.0).
-- Tools installed separately: [bleak](https://github.com/hbldh/bleak) by Henrik Blidh (MIT) for the PC script and
-  `ring.py`, [Capstone](https://github.com/capstone-engine/capstone) by Nguyen Anh Quynh (BSD 3-Clause) for the
-  firmware tools, and matplotlib, pandas and requests for the plots and `ring.py`. Gradle fetches JUnit 4.13.2
-  (Eclipse Public License 1.0) for the tests. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists them all.
+  firmware. In that issue, halsbox identified the byte that sets this rate in the R02 firmware (the work was only
+  consulted, and nothing was copied).
+- Included in the application: the Kotlin standard library and the
+  [JetBrains Java Annotations](https://github.com/JetBrains/java-annotations) 13.0, on which the Kotlin standard
+  library depends (JetBrains, Apache 2.0). Included in this repository: the Gradle wrapper files (Gradle authors,
+  Apache 2.0).
+- Separately installed tools: [bleak](https://github.com/hbldh/bleak) by Henrik Blidh (MIT) for the personal
+  computer (PC) script and `ring.py`, [Capstone](https://github.com/capstone-engine/capstone) by Nguyen Anh Quynh
+  (BSD 3-Clause) for the firmware tools, and matplotlib, pandas and requests for the plots and `ring.py`. Gradle
+  downloads JUnit 4.13.2 (Eclipse Public License 1.0) for the tests.
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists all of them.
 
 ## License
 
-Copyright (c) 2026 Jovdat Babazade. Attribution-required, ownership-retained license: see [LICENSE](LICENSE).
-In short: the repository is public, and anyone may read and check it, build, run and modify it for their own
-research, teaching or learning, and publish results with the credit "Modal Ring, developed by Jovdat Babazade".
-Keep the credits to the authors above, and to the contributors in CONTRIBUTORS.md, in every copy and fork. No redistribution of the code outside GitHub forks,
-no redistribution of the APK or firmware images, no commercial use and no claim of authorship without written
-permission.
+Copyright (c) 2026 Jovdat Babazade. Modal Ring is released under an attribution-required,
+ownership-retained license (see [LICENSE](LICENSE)). In summary, the repository is public. Anyone may read and
+check it, and may build, run and modify it for their own research, teaching or learning. Anyone may also publish
+results with the credit "Modal Ring, developed by Jovdat Babazade". The credits to the authors above, and to the
+contributors in CONTRIBUTORS.md, must be kept in every copy and fork. The following are not permitted without
+written permission: redistribution of the code outside GitHub forks, redistribution of the APK or firmware
+images, commercial use and any claim of authorship.
 
-Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Contributors keep the copyright in their own
-work and are credited in [CONTRIBUTORS.md](CONTRIBUTORS.md). They give the owner the license in LICENSE Section 6.
-Modal Ring as a whole stays the owner's.
+Contributions are welcome. The procedure is described in [CONTRIBUTING.md](CONTRIBUTING.md). Contributors retain
+the copyright in their own work and are credited in [CONTRIBUTORS.md](CONTRIBUTORS.md). They grant the owner the
+license set out in LICENSE Section 6. Modal Ring as a whole remains the owner's.
 
-Two parts keep their own licenses: `third_party/edgeimpulse-colmi-r02/` (The Clear BSD License) and the Gradle
-wrapper files `gradlew`, `gradlew.bat` and `gradle/wrapper/` (Apache License 2.0). See
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Two parts of the repository retain their own licenses: `third_party/edgeimpulse-colmi-r02/` (The Clear BSD
+License) and the Gradle wrapper files `gradlew`, `gradlew.bat` and `gradle/wrapper/` (Apache License 2.0). Details
+are given in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
