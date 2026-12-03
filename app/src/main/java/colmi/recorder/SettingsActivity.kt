@@ -118,7 +118,7 @@ class SettingsActivity : Activity() {
                 "Copyright (c) 2026 Jovdat Babazade. All rights reserved.\n" +
                 "Contributions are copyright their contributors, listed in CONTRIBUTORS.md.\n\n" +
                 "Attribution-required, ownership-retained license. The source is public at " +
-                "github.com/covdetbaba/colmi-ring-recorder-android: anyone may read it, build, run and modify it " +
+                "github.com/covdetbaba/modal-ring-android: anyone may read it, build, run and modify it " +
                 "for their own research, teaching or learning, and publish results with the credit \"Modal Ring, " +
                 "developed by Jovdat Babazade\". No redistribution of the code outside GitHub forks, no " +
                 "redistribution of the APK or firmware images, no commercial use and no claim of authorship " +
@@ -165,7 +165,7 @@ class SettingsActivity : Activity() {
             val contributors = Notices.plain(raw(R.raw.contributors))
             val notices = Notices.plain(raw(R.raw.third_party_notices))
             licenseText = if (license.isEmpty() && notices.isEmpty())
-                "See LICENSE, CONTRIBUTORS.md and THIRD_PARTY_NOTICES.md at github.com/covdetbaba/colmi-ring-recorder-android."
+                "See LICENSE, CONTRIBUTORS.md and THIRD_PARTY_NOTICES.md at github.com/covdetbaba/modal-ring-android."
             else listOf(license, contributors, notices).filter { it.isNotEmpty() }.joinToString("\n\n* * *\n\n")
         }
     }
