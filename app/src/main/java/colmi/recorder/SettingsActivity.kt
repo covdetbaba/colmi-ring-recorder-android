@@ -55,7 +55,7 @@ class SettingsActivity : Activity() {
             addView(title("Sampling rate"))
             rate = Segmented(this@SettingsActivity, kit, rates.map { RingSettings.fmt(it) + " Hz" }, maxOf(0, rates.indexOf(s.rateHz))) { store() }
             addView(rate, LinearLayout.LayoutParams(match, wrap).apply { topMargin = px(12) })
-            addView(help("Sent to the ring at Record; needs the patched ring firmware 1.00.99. The chip passes motion " +
+            addView(help("Sent to the ring at Record. Used only by patched ring firmware 1.00.99 or an odd 1.01.NN version. The chip passes motion " +
                 "up to a quarter of the rate: 100 Hz keeps up to 25 Hz. Older firmware: 1.00.95/97 always 100 Hz, " +
                 "1.00.93 25 Hz, stock about 1 Hz. The measured rate is in each recording's info.txt."))
         })
@@ -97,7 +97,7 @@ class SettingsActivity : Activity() {
             addView(help("No data for this long: send the start command again (2 to 60 s)."))
             editSilent = kit.input(RingSettings.fmt(s.silentAlertS), true)
             addView(field("Charger alert after", editSilent, "s"))
-            addView(help("Ring unreachable this long: ask to touch it to its charger (5 to 600 s)."))
+            addView(help("Ring unreachable this long: ask to touch it to its charger (5 to 600 s). With odd 1.01.NN firmware the app waits at least 90 s."))
         })
 
         //decoding
@@ -105,7 +105,7 @@ class SettingsActivity : Activity() {
             addView(title("Decoding"))
             packing = Segmented(this@SettingsActivity, kit, listOf("Auto", "int16", "12-bit"), maxOf(0, layouts.indexOf(s.layout))) { store() }
             addView(packing, LinearLayout.LayoutParams(match, wrap).apply { topMargin = px(12) })
-            addView(help("Auto reads the packing from the ring's firmware: int16 for the COLMI Ring 2 (RT12), 12-bit for the R02."))
+            addView(help("Auto picks int16 when the ring's firmware or hardware version contains RT12 (COLMI Ring 2), otherwise 12-bit (R02)."))
             editCounts = kit.input(if (s.countsPerG > 0) RingSettings.fmt(s.countsPerG) else "", true).apply { hint = "auto" }
             addView(field("Counts per g", editCounts, null))
             addView(help("Empty = 8192 (RT12) or 512 (R02). Change only after a calibration."))

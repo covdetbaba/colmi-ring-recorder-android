@@ -420,9 +420,11 @@ def main():
     ap.add_argument("--tries", type=int, default=5, help="connect attempts")
     ap.add_argument("--timeout", type=float, default=30, help="seconds per connect attempt")
     ap.add_argument("--sessions", type=int, default=4,
-                    help="reconnect this many times if the link drops before data arrives")
+                    help="sessions at most, the first included: if a Bluetooth error ends a session before any "
+                         "accelerometer data arrived, reconnect (at most this number minus 1 times)")
     ap.add_argument("--layout", choices=["auto", "int16", "r02"], default="auto",
-                    help="accelerometer byte layout; auto = int16 for RT12 firmware, else r02")
+                    help="accelerometer byte layout. auto = int16 when the firmware or hardware string "
+                         "contains RT12, else r02")
     ap.add_argument("--lsb-per-g", type=float, default=None,
                     help="counts per g; default 8192 for int16, 512 for r02")
     ap.add_argument("--beep", action="store_true",

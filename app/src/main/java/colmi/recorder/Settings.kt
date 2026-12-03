@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Recording settings, kept between uses (laid out like TSS-3 Recorder's). */
 class RingSettings {
-    var rateHz = 100.0                  //asked of the ring at Start (patched firmware 1.00.99): 12.5, 25, 50 or 100
+    var rateHz = 100.0                  //asked of the ring at Start (patched firmware 1.00.99 or odd 1.01.NN): 12.5, 25, 50 or 100
     var durationS = 0.0                 //seconds of data; 0 = until Stop
     var folder = "Ring_logs"            //inside Documents
     var saveOptical = false             //optical.csv (raw PPG / SpO2); off: the accelerometer only by default (user, 2026-11-27)

@@ -55,7 +55,7 @@ class HoldTest {
         assertEquals("RT12CR2_1.00.02_260929", k.firmware)
         assertTrue(waitFor(2000) { ring.written.count { it == Protocol.hex(Protocol.BATTERY) } >= 5 })
         assertTrue(ring.written.none { it.startsWith("a104") })      //holding never starts the stream
-        assertEquals(listOf(false), ring.speeds.toList())             //power-saving interval while held
+        assertEquals(listOf(false), ring.speeds.toList())             //balanced interval while held
         assertNull(k.notReadyReason())
         k.release()
         assertEquals(RingKeeper.State.RELEASED, k.state)

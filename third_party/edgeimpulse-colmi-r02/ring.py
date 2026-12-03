@@ -557,7 +557,9 @@ if __name__ == "__main__":
     parser.add_argument("--resample", type=int, default=0,
                         help="Resampling period in ms (0 = off; it only interpolates the ~1 Hz samples)")
     parser.add_argument("--plot", action="store_true", help="Plot the selected columns")
-    parser.add_argument("--ei_upload", action="store_true", help="Upload the data to Edge Impulse")
+    parser.add_argument("--ei_upload", action="store_true",
+                        help="Upload the resampled file to Edge Impulse (only with a nonzero --resample "
+                             "and at least 2 accelerometer samples)")
     # added
     parser.add_argument("--address", help="ring Bluetooth address (else config.json, else scan)")
     parser.add_argument("--scan", type=float, default=60, help="seconds to search for the ring")
@@ -566,7 +568,8 @@ if __name__ == "__main__":
     parser.add_argument("--reconnects", type=int, default=3, help="reconnects after a dropped link")
     parser.add_argument("--wait-charger", type=float, default=180, help="seconds to wait for the ring to leave the charger")
     parser.add_argument("--layout", choices=["auto", "int16", "r02"], default="auto",
-                        help="accelerometer packing; auto = int16 for RT12 firmware, else r02")
+                        help="accelerometer packing. auto = int16 when the firmware or hardware string "
+                             "contains RT12, else r02")
     parser.add_argument("--lsb-per-g", type=float, default=None, help="override counts per g")
     parser.add_argument("--beep", action="store_true", help="beep at lift / start / reconnect")
     parser.add_argument("--quiet", action="store_true", help="do not print every sample")

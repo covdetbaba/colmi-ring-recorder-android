@@ -32,14 +32,14 @@ object Protocol {
 
     val BATTERY = packet(CMD_BATTERY)
     val RAW_ON = packet(CMD_RAW, 0x04)
-    /** Rates the patched firmware 1.00.99 accepts in the start command (CTRL1 codes, high-performance mode). */
+    /** Rates the patched firmware 1.00.99 and odd 1.01.NN accept in the start command (CTRL1 codes, high-performance mode). */
     val RATE_CODES = linkedMapOf(12.5 to 0x24, 25.0 to 0x34, 50.0 to 0x44, 100.0 to 0x54)
     /** Start the raw stream asking for [rateHz] (stock and older patched firmware ignore the third byte). */
     fun rawOn(rateHz: Double): ByteArray = packet(CMD_RAW, 0x04, RATE_CODES[rateHz] ?: 0x54)
     /** Firmware that takes the rate from the start command. */
-    /** Patched firmware that obeys the rate byte of A1 04: Stage B3 (1.00.99) and Stage C (1.01.01). */
+    /** Patched firmware that obeys the rate byte of A1 04: Stage B3 (1.00.99) and every odd 1.01.NN image (Stages C to H, built on B3). */
     fun rateSelectable(fw: String?) = fw != null && (fw.contains("_1.00.99_") || readvertises(fw))
-    /** Stage C/C2 firmware advertises again after any lost link, so the ring comes back without its charger. */
+    /** Odd 1.01.NN firmware (Stages C to H) advertises again after any lost link, so the ring comes back without its charger. */
     fun readvertises(fw: String?) = fw != null && patchedMinor(fw)?.let { it % 2 == 1 } == true
 
     /** Our patched images from Stage C on are 1.01.NN with NN odd (1.01.13 = Stage G, 1.01.15 = Stage H); even = recovery. */

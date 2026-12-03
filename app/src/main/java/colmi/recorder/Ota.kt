@@ -20,7 +20,8 @@ import java.util.concurrent.TimeUnit
  * Firmware update over BLE for the firmware study (debug builds only, started over USB).
  * Protocol as in github.com/DevanMetz/colmi-r12-zwift (MIT): frames "BC cmd len(u16) crc(u16) payload"
  * on the DE5BF728 service, CRC-16/MODBUS. 1 start, 2 init (size, crc, sum), 3 data (1024-byte chunks
- * with a 1-based index), 4 end, 5 reboot. Every step must answer status 0, or it stops.
+ * with a 1-based index), 4 end, 5 reboot. Steps 1 to 4 (step 3 once per chunk) must each answer status 0
+ * within their time limit, or the update stops. Step 5 is sent without waiting for an answer.
  */
 @SuppressLint("MissingPermission")
 class OtaFlasher(private val ctx: Context, private val address: String, private val log: (String) -> Unit) {

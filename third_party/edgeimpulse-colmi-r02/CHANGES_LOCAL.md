@@ -50,6 +50,10 @@ The original script did not produce usable accelerometer data from this ring
   and at least two accelerometer samples were recorded. It uploads the resampled file. Because `--resample`
   is disabled by default, `--ei_upload` alone uploads nothing. Apart from the deferred import of requests,
   the upload function is unchanged. The metadata field `source` now reads `Colmi ring`.
+- The help text of `--ei_upload` was corrected on 2026-12-02. It now states that the option uploads the
+  resampled file, and only with a nonzero `--resample` and at least two accelerometer samples. The help text
+  of `--layout` was corrected on the same day: `auto` selects int16 when the firmware or hardware string
+  contains `RT12`.
 
 ## Deliberately unchanged
 

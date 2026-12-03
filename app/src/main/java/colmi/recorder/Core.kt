@@ -65,8 +65,9 @@ object Core : SessionEvents, KeeperEvents {
     }
 
     override fun ringSilent(s: RingSession) {
-        warning("${s.ref.name} cannot be reached. After a lost link the ring stops advertising until it touches " +
-                "its charger: put it on the charger for a few seconds. The app reconnects by itself, then lift it.")
+        warning("${s.ref.name} cannot be reached. Unless its firmware is an odd 1.01.NN version, a ring that loses its " +
+                "link while streaming stops advertising until it touches its charger. Put it on the charger for a few " +
+                "seconds. The app reconnects by itself. Then lift it off.")
         alert()
         appCtx?.let { RecordingService.update(it, "Touch ${s.ref.name} to its charger") }
         listener?.ringSilent(s)
@@ -89,8 +90,9 @@ object Core : SessionEvents, KeeperEvents {
     }
 
     override fun keeperSilent(k: RingKeeper) {
-        warning("${k.ref.name} cannot be reached. After a lost link the ring stops advertising until it touches " +
-                "its charger: put it on the charger for a moment. The app reconnects by itself.")
+        warning("${k.ref.name} cannot be reached. Unless its firmware is an odd 1.01.NN version, a ring that lost its " +
+                "link while streaming stops advertising until it touches its charger. Put it on the charger for a " +
+                "moment. The app reconnects by itself.")
         alert()
         listener?.keeperSilent(k)
     }
@@ -265,8 +267,9 @@ object Core : SessionEvents, KeeperEvents {
             for (s in sessions) {
                 info(s.summary())
                 s.files.close()
-                //streaming re-timing (same fit as RingFiles.retime, little memory); a Bluetooth pause with the samples
-                //queued and sent afterwards (firmware 1.01.15 catches up) is not a gap, only a shifted timeline is
+                //streaming re-timing (same fit as RingFiles.retime, little memory). An arrival pause over 1.3 s is a gap
+                //only when the timeline after it is shifted or the shift cannot be judged, so a Bluetooth pause with the
+                //samples queued and sent afterwards (firmware 1.01.15 catches up) is not a gap when it can be judged.
                 val segs = try { Retime.run(java.io.File(s.files.dir, "accel.csv"), startWallMs, s.streamHz) }
                            catch (e: Throwable) { warning("${s.ref.name}: could not re-time samples: ${e.message}"); emptyList() }
                 if (segs.isNotEmpty()) info("${s.ref.name}: ${segs.size} moving segment(s), rates " +
@@ -304,13 +307,15 @@ object Core : SessionEvents, KeeperEvents {
                 "every buffered sample (patched firmware), nominal %s Hz, %d missed, %d samples left out (%s)",
                 RingSettings.fmt(s.streamHz), s.missed, s.wakeDropped,
                 if (s.selfMarking) "chip setup changed by the ring" else "wake-mode bursts") else "1 sample per second (stock firmware)")
-        if (s.selfMarking) appendLine("  (left out: now and then the ring's own firmware changes the chip setup; the ring marks those\n" +
-                "  packets and the app drops them plus 3 settling samples; they are kept only in packets.csv)")
+        if (s.selfMarking) appendLine("  (left out: now and then the ring's own firmware changes the chip setup. The ring marks those\n" +
+                "  packets, and the app drops them plus 3 settling samples. They are not in accel.csv. They appear only\n" +
+                "  as raw packets in packets.csv, which is written only when it is switched on in Settings.)")
         else if (s.batchStream) appendLine("  (wake-mode samples: while the ring's firmware pauses the stream it runs the accelerometer at\n" +
-                "  +-2 g and a higher rate; those come out as one burst afterwards and are kept only in packets.csv)")
+                "  +-2 g and a higher rate. Those come out as one burst afterwards and are not in accel.csv. They appear\n" +
+                "  only as raw packets in packets.csv, which is written only when it is switched on in Settings.)")
         for ((k, g) in segs.withIndex()) appendLine(String.format(Locale.US,
             "  segment %d: %.1f - %.1f s, %d samples, %.3f Hz %s", k + 1, g.startS, g.endS, g.samples, g.rateHz,
-            if (g.fitted) "(measured)" else "(too short to measure: nominal)"))
+            if (g.fitted) "(measured)" else "(nominal: too short to fit, or the fitted rate was more than 3 % off nominal)"))
         appendLine()
         appendLine("accel.csv: one row per accelerometer sample.")
         appendLine("  x_g, y_g, z_g = acceleration in g along the accelerometer chip's axes (RT12 rings; app 1.2 and")
@@ -318,17 +323,24 @@ object Core : SessionEvents, KeeperEvents {
         appendLine("  mag_g = |a|; roll_deg, pitch_deg = tilt from gravity, only right when still = 1 (|a| within")
         appendLine("  0.1 g of 1 g). The ring has no gyroscope, so no yaw.")
         appendLine("  t_s = sample time from the session start. Patched firmware: evenly spaced within each segment at")
-        appendLine("  that segment's measured rate (listed above), fitted to the burst arrival times; segments break at")
-        appendLine("  pauses over 1.3 s, where the chip's 32-sample buffer may have overflowed. Stock firmware: arrival time.")
+        appendLine("  that segment's rate (listed above), on a timeline fitted to the burst arrival times. A segment ends")
+        appendLine("  wherever seq does not step by one. An arrival pause over 1.3 s ends it only when the samples after\n" +
+                   "  the pause sit more than 0.25 s later on the fitted timeline than those before it (samples lost in\n" +
+                   "  the ring without a seq jump), or when this cannot be judged: no timeline could be fitted on either\n" +
+                   "  side, or fewer than 500 samples follow before the next seq jump or the end of the file.\n" +
+                   "  Stock firmware: arrival time.")
         if (!s.selfMarking) appendLine("  When the ring is still, its firmware stops the accelerometer, so there are no rows then.")
         appendLine("  unix_ms/time_iso = t_s on the phone's clock. rx_t_s = when the packet arrived.")
-        appendLine("  seq = sample number (jumps where samples were missed). slot = position in the ring's buffer")
+        appendLine("  seq = sample number (jumps where samples were missed or left out). slot = position in the ring's buffer")
         appendLine("  (-1 on stock firmware). link = which connection the row came through.")
-        appendLine("optical.csv: raw PPG and SpO2 values as the ring sends them.")
-        appendLine("packets.csv: every notification from the ring as hex, for checking.")
+        appendLine("optical.csv (written only when switched on in Settings): raw PPG and SpO2 values as the ring sends them.")
+        appendLine("packets.csv (written only when switched on in Settings): every notification from the ring as hex, for checking.")
     }
 
-    /** Copy a finished session from app storage to Documents/Ring_logs, then delete the copy. */
+    /**
+     * Copy a finished session from app storage to Documents/<folder>/<session>, where folder is the Save to
+     * setting (Ring_logs by default), then delete the session from app storage. On a failure it stays there.
+     */
     private fun export(ctx: Context, dir: File, name: String): Pair<List<android.net.Uri>, Boolean> {
         return try {
             val uris = Storage.exportDir(ctx, dir, "$folder/$name")

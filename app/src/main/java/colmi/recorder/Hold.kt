@@ -6,8 +6,9 @@ import kotlin.concurrent.thread
 /**
  * A ring link whose packet and drop handlers can move to a new owner. The link that keeps a ring
  * connected between recordings ([RingKeeper]) is handed to the recording at Record and back at Stop,
- * so the ring never loses its connection: a ring that loses it stops advertising until it touches
- * its charger.
+ * so the handover never closes the connection. On firmware that is not an odd 1.01.NN image, a ring
+ * that loses its link after an A1 04 that was not followed by A1 05 or the charger stops advertising
+ * until it touches its charger (see [SessionEvents.ringSilent]).
  */
 class Relay private constructor() : RingTransport {
     @Volatile private var inner: RingTransport? = null
@@ -65,15 +66,19 @@ interface KeeperEvents {
     fun info(text: String)
     fun warning(text: String)
     fun keeperChanged(k: RingKeeper) {}
-    /** Unreachable while held: after a lost link the ring stops advertising until it touches its charger. */
+    /**
+     * Unreachable while held, for [Protocol.silentAlertMs]. Which firmware stops advertising after a lost
+     * link, and when, is described at [SessionEvents.ringSilent].
+     */
     fun keeperSilent(k: RingKeeper) {}
 }
 
 /**
  * Keeps one ring connected between recordings, so Record can start the stream at once. Asks for the
  * battery every few seconds: that keeps the link in use and tells the screen whether the ring is on
- * its charger (a charging ring will not stream). Reconnects by itself if the link drops. While held
- * the link runs at the power-saving connection interval; the recording asks for the fast one.
+ * its charger (a charging ring will not stream). Reconnects by itself if the link drops. While held,
+ * the link asks for Android's balanced connection priority. The recording asks for the high one (the
+ * short interval).
  */
 class RingKeeper(
     val ref: RingRef,

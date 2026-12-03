@@ -11,7 +11,21 @@ Stage C patch for RT12CR2 1.00.02, on top of Stage B3 (run with the stock file n
    byte 0x209CE4 was set; A1 04 sets it and only A1 05 or the charger clear it, so after a lost link
    the ring stayed silent until it touched its charger. The skip (bne at 0x82CBEC) becomes a nop.
 
-Writes RT12CR2_1.01.01_stageC.bin and RT12CR2_1.01.02_recovery.bin (stock code, higher counter).
+Options (command-line arguments) change the patches and select the pair of files written. adv-only
+leaves out patch 1, --tick100 shortens the raw tick from 200 ms to 104 ms, --keep-queue and
+--stage-h add the Stage G and Stage H patches, and --as-1.01.07 (with adv-only) changes only the
+version and its counter, not the code. Each file is named RT12CR2_<name>.bin with <name> from the
+table below, and the recovery image is stock code with a higher counter. The first rule that
+matches, in this order, names the pair:
+  --stage-h (needs --tick100 --keep-queue, not adv-only)   1.01.15_stageH and 1.01.16_recovery
+  --tick100 --keep-queue, not adv-only                     1.01.13_stageG and 1.01.14_recovery
+  --tick100, not adv-only                                  1.01.11_stageF and 1.01.12_recovery
+  adv-only --tick100                                       1.01.09_stageE and 1.01.10_recovery
+  adv-only --as-1.01.07                                    1.01.07_stageC2 and 1.01.08_recovery
+  adv-only                                                 1.01.03_stageC2 and 1.01.04_recovery
+  anything else, for example no options                    1.01.01_stageC and 1.01.02_recovery
+Every run first runs stage_b3.py (runpy), which also writes RT12CR2_1.00.99_stageB3.bin and
+RT12CR2_1.01.00_recovery.bin. All files are written next to this script.
 Patch points found 2026-11-26 from the disassembly (see docs/FIRMWARE.md).
 """
 import hashlib, os, runpy, struct

@@ -3,6 +3,8 @@ Stage B patch for RT12CR2 1.00.02: stream the accelerometer at 100 Hz.
 
 Replaces the body of the raw-mode timer callback (0x00827E4A .. 0x00827F3F, before the literal pool
 that other functions share). Each 200 ms tick:
+  0. write WAKE_UP_THS (0x34) = 0x01 with the firmware's locked I2C helper. This keeps the chip's own sleep
+     feature (SLEEP_ON, bit 6) off and keeps the firmware's wake threshold.
   1. read the chip's CTRL1. If it is not our 0x54, the firmware changed the chip setup since the last
      tick (wake mode or its own 25 Hz setup): this tick's samples are marked foreign (A1 17), and
   2. only then write CTRL6 = 0x50 (+-4 g, bandwidth ODR/4 as stock), FIFO_CTRL = 0xDF (continuous, stock)

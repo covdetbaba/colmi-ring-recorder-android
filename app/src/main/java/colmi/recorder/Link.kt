@@ -16,7 +16,7 @@ interface RingTransport {
     fun readText(service: UUID, characteristic: UUID): String?
     /** Signal strength in dBm, or null. */
     fun rssi(): Int?
-    /** Short connection interval for streaming (true) or a power-saving one while the link is only held (false). */
+    /** Ask for Android's high connection priority, the short interval, for streaming (true), or its balanced one while the link is only held (false). */
     fun fastLink(on: Boolean) {}
     /** Connection interval in ms as last reported by Android, or null. */
     val intervalMs: Double? get() = null

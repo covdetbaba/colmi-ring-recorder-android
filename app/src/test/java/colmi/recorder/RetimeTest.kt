@@ -9,7 +9,11 @@ import java.nio.file.Files
 import java.util.Locale
 import java.util.Random
 
-/** The streaming re-timing must give exactly what RingFiles.retime (the proven one) gives. */
+/**
+ * On recordings in which every arrival pause over 1.3 s is also a break for Retime.run (a seq jump, a shifted
+ * timeline or a pause that cannot be judged), as in [synthetic], the streaming re-timing must give exactly what
+ * RingFiles.retime (the earlier in-memory version) gives. RetimePauseTest covers a pause where the two differ.
+ */
 class RetimeTest {
     private val header = "time_iso,unix_ms,t_s,x_g,y_g,z_g,mag_g,roll_deg,pitch_deg,still,x_counts,y_counts,z_counts,link,seq,slot,rx_t_s"
 

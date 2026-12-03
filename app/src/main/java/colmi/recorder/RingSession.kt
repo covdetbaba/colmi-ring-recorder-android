@@ -13,7 +13,12 @@ interface SessionEvents {
     fun ringChanged(s: RingSession)
     /** The ring is on its charger and refuses to stream: tell the user to lift it off. */
     fun liftNeeded(s: RingSession)
-    /** The ring cannot be reached: after a lost link it stops advertising until it touches its charger. */
+    /**
+     * The ring has been unreachable for [Protocol.silentAlertMs]. Firmware that is not an odd 1.01.NN image
+     * (stock, the recovery images and the patches up to B3, 1.00.99) stops advertising after a lost link when
+     * A1 04 was not followed by A1 05 or the charger, until the ring touches its charger. Odd 1.01.NN images
+     * (Stage C onward) advertise again after every lost link.
+     */
     fun ringSilent(s: RingSession) {}
 }
 
@@ -134,15 +139,23 @@ class RingFiles(val dir: File, private val t0Nanos: Long, private val wallAtT0Ms
         return (my - b * mx) to b
     }
 
-    /** A stretch of continuous buffered samples (no pause over 1.3 s) and its sample rate. */
+    /**
+     * A stretch of buffered samples in which seq steps by one, its times and its sample rate ([fitted] = false:
+     * the nominal rate). [retime] also ends a segment at every arrival pause over 1.3 s, [Retime.run] only at a
+     * pause after which the timeline is shifted or the shift cannot be judged.
+     */
     data class Segment(val startS: Double, val endS: Double, val samples: Int, val rateHz: Double, val fitted: Boolean)
 
     /**
-     * After Stop: give the patched-firmware samples evenly spaced times. Samples arrive in bursts with
-     * +-60 ms Bluetooth jitter, so per segment a straight line rx = a + seq/rate is fitted to the newest
-     * sample of each burst (it was read just before sending), and every sample gets t = a + seq/rate.
-     * Segments break at pauses over 1.3 s (the chip's 32-sample buffer may have overflowed: the sample
-     * count no longer tells the time). Short segments (< 4 s) use [nominalHz]. Stock 1 Hz rows are left alone.
+     * The in-memory re-timing, now called only by the tests. At Stop the app uses [Retime.run], which needs
+     * little memory and breaks at an arrival pause over 1.3 s only when the timeline after it is shifted or
+     * the shift cannot be judged. Gives the patched-firmware
+     * samples evenly spaced times. Samples arrive in bursts with +-60 ms Bluetooth jitter, so per segment a
+     * straight line rx = a + seq/rate is fitted to the newest sample of each burst (it was read just before
+     * sending), and every sample gets t = a + seq/rate. Segments break wherever seq does not step by one and
+     * at every arrival pause over 1.3 s (the chip's 32-sample buffer may have overflowed: the sample count no
+     * longer tells the time). Segments whose bursts span less than 4 s or number fewer than 10, and segments
+     * whose fitted rate is not within 3 % of [nominalHz], use [nominalHz]. Stock 1 Hz rows are left alone.
      */
     @Synchronized
     fun retime(nominalHz: Double = Protocol.ODR_HZ): List<Segment> {
@@ -234,7 +247,7 @@ class RingSession(
     /** Settings overrides; null = decide from the ring's firmware. */
     private val layoutOverride: Protocol.Layout? = null,
     private val countsPerGOverride: Double? = null,
-    /** Sampling rate asked of the ring at Start (patched firmware 1.00.99 obeys it). */
+    /** Sampling rate asked of the ring at Start (patched firmware 1.00.99 and odd 1.01.NN obey it). */
     val requestedHz: Double = 100.0,
     /** At Stop: give the still-open link to this instead of closing it (it keeps the ring connected). */
     private val keepLink: ((RingTransport) -> Unit)? = null,
@@ -458,7 +471,7 @@ class RingSession(
     }
 
     private fun record(t: RingTransport) {
-        t.fastLink(true)                    //a held link runs at the power-saving interval
+        t.fastLink(true)                    //a held link runs at Android's balanced interval: ask for the fast one
         if (!askBattery(t)) events.info("${ref.name}: no battery reply, starting anyway.")
         waitOffCharger(t)
         if (stopRequested) return
@@ -510,7 +523,7 @@ class RingSession(
             }
             is Protocol.Reply.AccelPair -> {
                 if (!layoutKnown) return
-                //100 Hz firmware 1.00.95/97 always streams at 100 Hz; 1.00.99 at the rate asked at Start
+                //100 Hz firmware 1.00.95/97 always streams at 100 Hz, 1.00.99 and odd 1.01.NN at the rate asked at Start
                 val nominal = if (r.nominalHz == Protocol.STAGE_B_HZ && Protocol.rateSelectable(firmware)) requestedHz else r.nominalHz
                 if (!batchStream || streamHz != nominal) {
                     batchStream = true

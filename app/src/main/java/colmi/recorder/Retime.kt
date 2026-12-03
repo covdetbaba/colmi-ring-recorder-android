@@ -9,10 +9,19 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The re-timing of [RingFiles.retime] (same segments, same fit, same output, byte for byte), done in
- * two streaming passes. RingFiles.retime holds every row as split strings, about 1 kB per row: a
- * 30 min recording at 100 Hz (180 000 rows) would need more than the app's heap, and an
- * OutOfMemoryError while saving would end the whole app (and every other device's download).
+ * The re-timing of accel.csv at Stop (called by Core.stop), done in two streaming passes. It replaces
+ * [RingFiles.retime], which the app no longer calls (only the tests do). RingFiles.retime holds every row
+ * as split strings, about 1 kB per row: a 30 min recording at 100 Hz (180 000 rows) would need more than
+ * the app's heap, and an OutOfMemoryError while saving would end the whole app (and every other device's
+ * download).
+ *
+ * Both versions break segments wherever seq does not step by one, and both fit each segment in the same
+ * way. They differ at an arrival pause over 1.3 s. RingFiles.retime always breaks there. This version
+ * breaks there only when the samples after the pause sit on a shifted timeline or the shift cannot be
+ * judged (see [JUDGE_SAMPLES]). When every such pause is a break for both, the two give the same segments
+ * and the same file, byte for byte (RetimeTest). A Bluetooth pause over 1.3 s with the samples queued
+ * and sent afterwards stays one segment here when it can be judged (RetimePauseTest), where
+ * RingFiles.retime always splits it.
  *
  * Pass 1 keeps two numbers per buffered sample (seq, rx_t_s) and fits each segment. Pass 2 rewrites
  * accel.csv line by line into a temporary file, which then replaces the original in one move, so a
@@ -173,9 +182,13 @@ internal object Retime {
     }
 
     /**
-     * Judging a pause: the samples up to 20 s (at 100 Hz) after it are compared with the timeline before it; with
-     * fewer than 5 s after it the app cannot tell, and counts it as a gap. A shift later by more than 0.25 s means
-     * samples were lost at the source (a lost lap of the ring's buffer is 0.82 s).
+     * Judging a pause: a timeline is fitted to the part of the segment before it, or to the part after it (up to
+     * the next seq jump or the end) when the part before cannot be fitted ([lowerEdge]). The smallest arrival
+     * offset from that timeline among up to 2000 samples after the pause (20 s at 100 Hz) is compared with the
+     * smallest offset before it. A shift later by more than 0.25 s means samples were lost at the source (a lost
+     * lap of the ring's 82-sample buffer is 0.82 s at 100 Hz), and the pause becomes a break. With no timeline
+     * on either side, or fewer than 500 samples before the next seq jump or the end (5 s at 100 Hz), the app
+     * cannot tell and counts the pause as a gap.
      */
     private const val JUDGE_SAMPLES = 2000
     private const val MIN_AFTER_SAMPLES = 500
