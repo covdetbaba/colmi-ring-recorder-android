@@ -22,7 +22,7 @@ Android Studio) or in `ANDROID_HOME`.
 ```powershell
 .\gradlew testDebugUnitTest        # 57 JVM tests
 .\gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk (has the USB test hook)
-.\gradlew assembleRelease          # app/build/outputs/apk/release/app-release.apk
+.\gradlew assembleRelease          # app/build/outputs/apk/release/app-release.apk (app-release-unsigned.apk without a release key)
 ```
 
 **Windows PATH issue.** If the Windows PATH variable contains a stray double quote (for example
@@ -32,10 +32,10 @@ only, with `$env:Path = ($env:Path -replace '"','')`, and then run Gradle.
 ### Signing
 
 The release key is not included in the repository. Copy `keystore.properties.example` to
-`keystore.properties` and set it to point to the signing key (both files are ignored by git, as is
-`keystore/`). When a key is present, debug and release builds use the same key, so either build installs
-over the other on the phone. Without a key, debug builds use the standard Android debug key and release
-builds are produced unsigned. An Android application package (APK) signed with a different key cannot be
+`keystore.properties` and set it to point to the signing key. Git ignores `keystore.properties`, the key
+files (`*.jks`, `*.keystore`) and the folder `keystore/`. The example file is tracked. When a key is
+present, debug and release builds use the same key, so either build installs over the other on the phone.
+Without a key, debug builds use the standard Android debug key and release builds are produced unsigned. An Android application package (APK) signed with a different key cannot be
 installed over the one on the phone. In that case the installed application must be uninstalled first.
 Recordings that were already exported to Documents are retained.
 
@@ -52,16 +52,17 @@ environment has no release key, so its release APK is unsigned.
 | File | Role |
 |---|---|
 | `Protocol.kt` | Pure Kotlin without Android dependencies: packet builder and checksum, `BATTERY`, `RAW_ON`/`rawOn(rate)`, `RAW_OFF`, `RATE_CODES`, sample packing (`Layout.INT16` / `R02`), `parse()` into `Reply` types (`Battery`, `Accel`, `AccelPair`, `Ppg`, `Spo2`, `Refused`, `Other`, `Bad`), tilt (`Motion`) and ring name prefixes. |
-| `Link.kt` | The `RingRef`, `RingTransport` (write, readText, rssi, fastLink, close) and `TransportFactory` interfaces, which allow sessions to run on a simulated ring in tests. The file also defines the universally unique identifiers (UUIDs). |
-| `Ble.kt` | `BleRingLink` manages one Generic Attribute Profile (GATT) connection and serializes the GATT operations. It fails immediately when Bluetooth is off. Its `open()` method polls a cancel flag. It requests a maximum transmission unit (MTU) of 247 and requests high connection priority once notifications are enabled. `fastLink(false)` selects the low-power priority. The file also contains `BleFactory` and `RingScanner` (scan by name prefix, plus `paired()` for bonded rings). |
-| `Hold.kt` | Holds the ring between recordings. `RingKeeper` runs one thread per ring. This thread connects, requests the battery level every 5 s (2 s while on the charger) at the low-power connection interval, reconnects after a link loss, raises an alert when the ring becomes silent, hands its link over at Record (`handOver`) and takes it back at Stop (`start(given)`). `Relay` is a link whose packet and link-loss handlers can be transferred to a new owner. `HandoverFactory` gives a recording the held link on its first connection and then connects in the usual way. |
-| `RingSession.kt` | One thread per ring and recording. It handles the connection, the battery and charger wait (only after the ring touches its charger during a recording), the start command, the watchdog, reconnection, packet handling, tick grouping, de-duplication, the removal of wake-mode and foreign samples, and the counters. At Stop it passes the open link to `keepLink`. `RingFiles` writes accel/optical/packets.csv during acquisition and re-times the samples at Stop (`retime`). `Timing` holds all time limits. |
-| `Core.kt` | Application-wide singleton: `connect()`, `disconnect()`, `notReadyReason()`, `start()` (which refuses to start unless every held ring is ready), duration monitoring, `stop()` (re-timing, info.txt, log.txt, export, after which the keepers hold the rings again), alerts and `recoverLeftovers()`. |
+| `Link.kt` | The `RingRef` data class and the `RingTransport` (connected, write, readText, rssi, fastLink, intervalMs, slowEvents, close) and `TransportFactory` interfaces, which allow sessions to run on a simulated ring in tests. The file also defines the universally unique identifiers (UUIDs). |
+| `Ble.kt` | `BleRingLink` manages one Generic Attribute Profile (GATT) connection and serializes the GATT operations. It fails immediately when Bluetooth is off. Its `open()` method polls a cancel flag. It requests high connection priority once notifications are enabled. `fastLink(true)` requests the high priority, and `fastLink(false)` requests the balanced priority. While the fast interval is wanted, the link requests the high priority again whenever Android reports a connection interval longer than 15 ms (at most once per second). The recording link does not request a maximum transmission unit (MTU). Only `OtaFlasher` in `Ota.kt` requests an MTU of 247. The file also contains `BleFactory` and `RingScanner` (scan by name prefix, plus `paired()` for bonded rings). |
+| `Hold.kt` | Holds the ring between recordings. `RingKeeper` runs one thread per ring. This thread connects, requests the battery level every 5 s (2 s while on the charger) at the balanced connection interval, reconnects after a link loss, raises an alert when the ring becomes silent, hands its link over at Record (`handOver`) and takes it back at Stop (`start(given)`). `Relay` is a link whose packet and link-loss handlers can be transferred to a new owner. `HandoverFactory` gives a recording the held link on its first connection and then connects in the usual way. |
+| `RingSession.kt` | One thread per ring and recording. It handles the connection, the battery and charger wait (only after the ring touches its charger during a recording), the start command, the watchdog, reconnection, packet handling, tick grouping, de-duplication, the removal of wake-mode and foreign samples, and the counters. At Stop it passes the open link to `keepLink`. `RingFiles` writes accel.csv during acquisition, and also optical.csv and packets.csv when they are enabled in Settings (both are off by default). Its `retime` function is the original in-memory re-timing, which the application no longer calls. The tests use it as the reference for `Retime.run` (`Retime.kt`), which re-times the samples at Stop. `Timing` holds the connection, reconnection, watchdog, battery, signal-strength, polling, retry and alert times. Further time thresholds, such as those of tick grouping, wake-burst detection and re-timing, the 10 s cap on the retry pause and the 300 s duration margin, are constants in the code. |
+| `Retime.kt` | `Retime.run`, the re-timing applied at Stop, taken from Triple Recorder. It reads accel.csv in two streaming passes and replaces the file through a temporary file. It starts a segment at every `seq` jump. An arrival pause longer than 1.3 s starts a segment only when the samples after it lie on a timeline shifted later by more than 0.25 s, or when this cannot be judged. For each segment it fits a line to the lower edge of the arrival times and keeps the fitted rate only within 3 % of nominal. |
+| `Core.kt` | Application-wide singleton: `connect()`, `disconnect()`, `notReadyReason()`, `start()` (which refuses to start unless every held ring is ready), duration monitoring, `stop()` (the keepers hold the rings again, followed by re-timing, info.txt, log.txt and export), alerts and `recoverLeftovers()`. |
 | `RecordingService.kt` | Foreground service (type connectedDevice) that runs while a ring is held or recording. A partial wake lock is held only while recording (`setAwake`). The file also defines the notification text. |
 | `Storage.kt` | Export to `Documents/<folder>/...` through MediaStore. |
-| `Settings.kt` | `RingSettings` (SharedPreferences `ring_settings`): sampling rate, duration, folder, file toggles, alerts, watchdog, charger alert, packing and counts per g. |
+| `Settings.kt` | `RingSettings` (SharedPreferences `ring_settings`): sampling rate, duration, folder, file toggles, alerts, the pause of the heart-rate log, watchdog, charger alert, packing and counts per g. |
 | `SettingsActivity.kt` | The Settings screen: cards with a rate selector, duration presets, switches and input fields (built in code, without XML layouts). The About and license card lists the credits and opens the full LICENSE and notices. |
-| `Notices.kt` | Pure Kotlin, taken from Triple Recorder. It presents LICENSE and THIRD_PARTY_NOTICES.md (copies in `res/raw/license.txt` and `res/raw/third_party_notices.md`) as text for the phone screen (`unwrap`, `plain`). |
+| `Notices.kt` | Pure Kotlin, taken from Triple Recorder. It presents LICENSE (`unwrap`) and the Markdown files CONTRIBUTORS.md and THIRD_PARTY_NOTICES.md (`plain`) as text for the phone screen. Copies of these files are in `res/raw/license.txt`, `res/raw/contributors.md` and `res/raw/third_party_notices.md`. |
 | `MainActivity.kt` | Main screen: a `RingCard` per ring, a single Record/Stop button with the timer, settings chips, the live signal card during a recording, Scan, Connect/Disconnect, Share last recording and the Activity log. The activity connects the paired rings when it opens. The USB test hook is present in debug builds only. |
 | `Ui.kt` | Visual style: `Pal` (dark palette, one colour per ring state, chart colours), `Kit` (cards, pills, chips, inputs) and `Segmented` (a row of choices). |
 | `Views.kt` | Views drawn in code: `RingView` (the state circle with the battery level), `RecordButton` (dot / square / spinner), `WaveView` (live x/y/z over 5 s, eased automatic scaling), `IconView` (settings and back icons) and `RingCard`. |
@@ -74,45 +75,63 @@ environment has no release key, so its release APK is unsigned.
    alternate between a direct connection (25 s) and an automatic connection that waits for the ring to
    advertise (60 s), with an increasing pause after a failure. Direct connections to several rings are
    made one at a time, because Android fails parallel direct connections with status 133. While the link
-   is held, the keeper requests the battery level every 5 s (2 s while charging) at the low-power
+   is held, the keeper requests the battery level every 5 s (2 s while charging) at the balanced
    connection interval. The charging flag in the reply determines whether the state is `ready` or
-   `on charger`. A lost link is reconnected immediately. If the ring remains unreachable for 20 s, the
-   application raises the "touch it to its charger" alert. The link is held because, after a lost
-   link, the ring stops advertising until it touches its charger. A ring that stays connected therefore
-   never becomes silent.
+   `on charger`. A lost link is reconnected immediately. If the ring remains unreachable for the time set
+   in Settings under Charger alert after (20 s by default, 5 to 600 s), the application raises the "touch
+   it to its charger" alert once per loss. With patched firmware of an odd version 1.01.NN, which
+   advertises again after a lost link, the application waits at least 90 s. The link is held because, with
+   the stock firmware, the patched images up to 1.00.99 and the recovery images, a ring that loses its link
+   after `A1 04` stops advertising until it touches its charger. `A1 04` sets a firmware flag that only
+   `A1 05` (sent at Stop) or the charger clears. A ring that stays connected therefore never becomes
+   silent.
 2. **Record.** `Core.start` refuses to start, and states the reason, unless every held ring is `ready`. If
    a ring is on the charger, connecting or unreachable, no recording starts. The application never waits
    for the ring to be lifted. Each keeper hands its open link to a new `RingSession` through
    `HandoverFactory`, so the stream starts without a reconnection. The session then requests the fast
    connection interval.
 3. **Start command.** The start command is `A1 04 <rate code>`. The firmware and hardware strings
-   determine the packing and whether the ring obeys the rate code (`_1.00.99_`). If the ring is placed
-   on its charger during a recording, it refuses the stream. The session then shows "ON CHARGER: lift it
-   off", raises one alert, polls every 2 s and continues when the ring is lifted.
-4. **Watchdog.** If no data arrive for 4 s, the start command is sent again.
-5. **Packets.** Every packet is written to packets.csv. Accelerometer packets from patched firmware carry
-   two samples and their buffer slot. Packets that arrive within 80 ms of each other form one firmware
-   tick. Samples are placed by slot, repeated samples are discarded, and gaps are counted as missed
-   samples (`seq` jumps).
+   determine the packing. The firmware string alone identifies a ring that obeys the rate code
+   (`_1.00.99_` or a patched version 1.01.NN with odd NN). If the ring is placed on its charger during a
+   recording, it refuses the stream. The session then shows "ON CHARGER: lift it off", raises one alert,
+   polls every 2 s and continues when the ring is lifted.
+4. **Watchdog.** If no data arrive for the time set in Settings under Restart stream after (4 s by
+   default, 2 to 60 s), the start command is sent again.
+5. **Packets.** When packets.csv is enabled in Settings (it is off by default), every packet is written to
+   it. Accelerometer packets from patched firmware carry two samples and their buffer slot. Packets that
+   arrive within 80 ms of each other form one firmware tick. A packet that arrives more than 150 ms after
+   the first packet of the current tick starts a new tick. A catch-up burst from Stage H firmware is
+   therefore divided into several ticks. Samples are placed by slot, repeated samples are discarded, and
+   gaps are counted as missed samples (`seq` jumps). A slot more than 41 positions ahead of the previous
+   one is treated as an older sample and discarded. After 2 s without accelerometer packets, the slot
+   tracking starts again, so samples lost during such a silence are not counted.
 6. **Excluded samples.**
    - Stage A firmware (`A1 13/14`): a tick of 8 or more samples that follows 0.3 s without new samples,
      or that immediately follows such a tick, is a wake-mode burst (+-2 g, 200 Hz) and is excluded.
-   - Stage B firmware (`A1 16/17`): the ring marks the ticks in which its own firmware changed the chip
+   - Stage B and later firmware (`A1 16/17`): the ring marks the ticks in which its own firmware changed the chip
      configuration (`A1 17`). These ticks are excluded, together with 3 settling samples after each.
-   Excluded samples are kept in packets.csv only and are counted in info.txt (as "left out").
+   Excluded samples are not written to accel.csv. They are retained only in packets.csv when that file is
+   enabled in Settings (it is off by default), and they are counted in info.txt (as "left out").
 7. **Link loss.** The session reconnects and continues to write the same files. The `link` column counts
-   the connections. If the ring cannot be reached for 20 s, the alert "touch it to its charger" is raised
-   (repeated every 60 s).
+   the connections. If the ring cannot be reached for the time set in Settings under Charger alert after,
+   the alert "touch it to its charger" is raised (repeated every 60 s). This time is 20 s by default (5 to
+   600 s) and at least 90 s with patched firmware of an odd version 1.01.NN.
 8. **Duration.** The duration is counted in seconds of data, so dropouts do not shorten a recording. The
    application stops the recording 300 s after the set length if a ring never returns.
-9. **Stop.** The application sends `A1 02`, and the open link returns to the keeper (low-power interval,
-   battery polling resumes, and a ring whose link was down is reconnected). The files are closed, and
-   `RingFiles.retime` is then applied. It splits the samples into segments at arrival pauses longer than
-   1.3 s and at `seq` jumps. For each segment it fits the line `arrival = a + seq / rate` to the lower
-   edge of the arrival times (Bluetooth transmission can only delay a packet), keeps the fitted rate if
-   it lies within 0.8-1.28 x nominal, and assigns evenly spaced `t_s` values to the samples. Segments
-   shorter than 4 s use the nominal rate. Finally, info.txt and log.txt are written, and the recording is
-   exported to Documents and added to the share list.
+9. **Stop.** The application sends `A1 02` and then `A1 05`, and the open link returns to the keeper
+   (balanced connection interval, battery polling resumes, and a ring whose link was down is reconnected).
+   The files are closed, and `Retime.run` (`Retime.kt`) is then applied. It starts a new segment at every
+   `seq` jump. An arrival pause longer than 1.3 s starts a new segment only in two cases. In the first,
+   the least-delayed of the following samples (up to 2000) lies more than 0.25 s further behind the fitted
+   timeline than the least-delayed sample before the pause. In the second, this cannot be judged, because
+   no timeline can be fitted or fewer than 500 samples follow the pause before the next `seq` jump. For
+   each segment it fits the line `arrival = a + seq / rate` to the lower edge of the arrival times
+   (Bluetooth transmission can only delay a packet). It keeps the fitted rate if it lies within 3 % of
+   nominal (0.97-1.03 x nominal) and assigns evenly spaced `t_s` values to the samples. Segments whose
+   arrivals span less than 4 s or that contain fewer than 10 bursts (distinct arrival times) use the
+   nominal rate. Segments whose fitted rate lies outside this range also use the nominal rate. Finally,
+   info.txt and log.txt are written, and the recording is exported to Documents and added to the share
+   list.
 10. **Crash safety.** Files are written as data arrive, in the application's private `files/active/`
     folder. An interrupted session is exported with the suffix `_recovered` the next time the
     application opens.
@@ -135,18 +154,19 @@ The 57 JVM tests in `app/src/test/java/colmi/recorder/` are run with `.\gradlew 
   100 Hz with foreign ticks, B3 at the requested 25 Hz, older Stage B firmware remaining at 100 Hz,
   re-timing accuracy, Stop while waiting on the charger, and a live-chart buffer that keeps the newest
   samples in order.
-- `HoldTest` (8): the keeper holds the link and polls the battery without starting the stream, at the
-  low-power interval. On the charger, Record reports a reason and lifting the ring starts nothing. Record
-  uses the held link and receives it back at Stop, twice, with one connection in total. A link loss during a
-  recording still ends with the ring held. The keeper reconnects after a link loss. A silent ring produces
-  one charger alert and returns. A handover while the keeper is still connecting lets the recording
-  connect. Record immediately after the ring is put on its charger is refused (the keeper queries the
+- `HoldTest` (8): the keeper holds the link and polls the battery without starting the stream, and
+  requests only the held-link interval (`fastLink(false)`, which is the balanced priority on a real link).
+  On the charger, Record reports a reason and lifting the ring starts nothing. Record uses the held link
+  and receives it back at Stop, twice, with one connection in total. A link loss during a recording still
+  ends with the ring held. The keeper reconnects after a link loss. A silent ring produces one charger
+  alert and returns. A handover while the keeper is still connecting lets the recording connect. Record immediately after the ring is put on its charger is refused (the keeper queries the
   ring without delay).
 - `OtaTest` (3): a test vector for the CRC-16/MODBUS cyclic redundancy check and the frame layout.
 - `RetimeTest` (5) and `RetimePauseTest` (2): the streaming re-timing (`Retime.kt`).
-- `NoticesTest` (4): the `res/raw` copies are identical to the root LICENSE and THIRD_PARTY_NOTICES.md
-  (line endings ignored), the license reads as the About card displays it (copyright line, the credited
-  authors, list items on separate lines), and minimal examples of `unwrap` and `plain`.
+- `NoticesTest` (4): the `res/raw` copies are identical to the root LICENSE, CONTRIBUTORS.md and
+  THIRD_PARTY_NOTICES.md (line endings ignored), the license reads as the About card displays it
+  (copyright line, the credited authors, list items on separate lines), and minimal examples of `unwrap`
+  and `plain`.
 
 ## On-device testing (debug build, USB)
 
@@ -201,8 +221,10 @@ All dates are 2026-11-25 unless stated otherwise. Versions 1.6 to 1.9 are dated 
 
 ## Future work
 
-- Prevention of the ring firmware's own configuration changes during streaming (the approximately 5 % of
-  samples excluded at 100 Hz).
+- Acquisition of the samples of approximately the first 1.3 s after Record, which are excluded because the
+  chip still has the ring's own configuration. Configuration changes by the ring firmware during
+  streaming, which excluded approximately 5 % of the samples at 100 Hz, are prevented from Stage F
+  (1.01.11) on (see FIRMWARE.md).
 - Higher sampling rates (200 Hz) would require more than one notification per tick or larger notifications.
 - Verification of the QRing step count and heart rate after a patched-firmware session.
 - PPG acquisition alongside the 100 Hz accelerometer stream.

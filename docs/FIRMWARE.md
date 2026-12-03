@@ -3,18 +3,25 @@
 The stock firmware of the COLMI Ring 2 transmits one accelerometer sample per second. This rate is far too
 low for measurements of walking and of vibration. This document records how the firmware was examined,
 which changes were made, how each image was tested on the ring, and how each image is rebuilt, flashed and
-reverted. All work was performed on 2026-11-25 on a single ring (hardware `RT12CR2_V1.0`, stock firmware
-`RT12CR2_1.00.02_260929`).
+reverted. All work was performed from 2026-11-25 to 2026-11-27 on a single ring (hardware `RT12CR2_V1.0`,
+stock firmware `RT12CR2_1.00.02_260929`).
 
 > **Warning.** Flashing modified firmware can render a ring unusable, and no wired recovery method is
-> known. Every image described here was flashed and tested on a single ring only. The patches modify only
-> code that runs while the raw sensor stream is active. A defect in that code is therefore expected to
-> cause a reset rather than a failed boot, but this is not guaranteed. All use is at the user's own risk.
+> known. Every image described here was flashed and tested on a single ring only. Stages A to B2 modify
+> only code that runs while the raw sensor stream is active. From Stage B3 onward, the patches also modify
+> code that runs outside the stream. B3 and all later stages change the dispatch of `A1` commands. C, C2,
+> D, E, F, G and H change the restart of advertising after a disconnection. C, F, G and H change the calls
+> to the accelerometer state machine and to the tap-setup routine. D changes the register-write helper,
+> G and H change the notification sender, and H changes the link-parameter request. A defect in patched
+> code is expected to cause a reset rather than a failed boot, but this is not guaranteed. All use is at
+> the user's own risk.
 
 The scripts are located in [`../firmware/`](../firmware). The stock firmware file is the property of the
 vendor. It is therefore not included in this repository, and neither are the images built from it. The
-scripts rebuild every image listed below byte for byte from the stock file (verified on 2026-11-25, SHA-256
-values below).
+scripts rebuild every image listed in Section 5 byte for byte from the stock file, except 1.00.95 and
+1.00.96, which cannot be rebuilt (Section 5). The rebuild was verified on 2026-11-25 for the images that
+existed on that date. On 2026-12-02, all 25 rebuildable images were rebuilt and reproduced the SHA-256
+values of Section 5.
 
 ## 1. Firmware file
 
@@ -29,7 +36,8 @@ values below).
 - Layout: a 0x50-byte QRing wrapper, a 0x400-byte Realtek header, and code linked at 0x00826400. The file
   offset of an address is given by file offset = address - 0x826000 + 0x50.
 - Tools: `disasm.py <bin> listing.txt` writes the full disassembly (it requires `capstone`), `fn.py`
-  prints a single function, and `refs.py` locates the code that loads a given constant.
+  prints a single function, and `refs.py`, which reads `listing.txt`, locates the instructions that load
+  a given 32-bit constant from a pc-relative literal.
 
 ### Image integrity and version fields (same structure as in the RT11 rings patched by DevanMetz/colmi-r12-zwift)
 
@@ -50,8 +58,8 @@ than the image on the ring. Whether equal or lower counters are refused was not 
 ## 2. Origin of the 1 Hz stock stream
 
 - The command dispatcher calls the `A1` handler at 0x00828104 (call site 0x0082C6AC).
-- `A1 04` starts a periodic timer with a period of 1000 ms, which is set by `movs r2,#0x7d ; lsls r2,r2,#3`
-  (0x00828298). The timer callback is located at 0x00827E46.
+- `A1 04` starts a periodic timer with a period of 1000 ms, which is set by `movs r2,#0x7d` at 0x0082829A
+  and `lsls r2,r2,#3` at 0x0082829E. The timer callback is located at 0x00827E46.
 - At each tick the callback sends `A1 01`, `A1 02`, `A1 03` and `A1 05` once. `A1 03` copies the most recent
   sample from a circular buffer in random-access memory (RAM) at 0x0020BE00 (82 samples x 6 bytes, write
   offset at +8, data at +0x0C).
@@ -141,10 +149,11 @@ The builder is `stage_b3.py`. The start command becomes `A1 04 <CTRL1 code>` (0x
 0x44 = 50 Hz, 0x54 = 100 Hz, all in high-performance 14-bit mode, +-4 g, bandwidth ODR/4). Any other
 value, including the former `A1 04 00`, selects 100 Hz.
 
-- Hook: the dispatcher's `bl 0x828104` at 0x82C6AC now calls a 16-byte trampoline at 0x827F70 (in the
-  former `A1 03/05` code, which has been unreachable since Stage B). For subtype 4 the trampoline stores
-  packet byte 2 in RAM byte 0x209CE6 (unused in raw mode 4). It then branches to the unchanged stock `A1`
-  handler, with the link register (lr) preserved so that the handler returns to the dispatcher.
+- Hook: the dispatcher's `bl 0x828104` at 0x82C6AC now calls a 24-byte trampoline at 0x827F70 (16 bytes of
+  code followed by two literal words, in the former `A1 03/05` code, which has been unreachable since
+  Stage B). For subtype 4 the trampoline stores packet byte 2 in RAM byte 0x209CE6 (unused in raw mode 4).
+  It then branches to the unchanged stock `A1` handler, with the link register (lr) preserved so that the
+  handler returns to the dispatcher.
 - Callback: the callback is identical to that of B2, with one addition. The desired CTRL1 value equals
   the stored byte if its low nibble is 4 and it lies in 0x24..0x54, and 0x54 otherwise. This value is
   compared with CTRL1 at every tick (226 of 246 bytes used).
@@ -192,8 +201,9 @@ Phone tests (application 1.8, firmware 1.01.03, 100 Hz, ring worn):
 - Bluetooth on the phone was switched off for 10 s while the application held the link to the ring. The
   link dropped, and the ring returned **without the charger**. The application reconnected 52 s after
   Bluetooth was re-enabled. Previously, the ring remained silent until it touched its charger. With this
-  firmware, the application now waits 90 s (instead of 20 s) before it requests that the ring be placed
-  on the charger.
+  firmware, the application waits for the larger of 90 s and the value of the setting
+  **Charger alert after** (default 20 s) before it requests that the ring be placed on the charger. Since
+  application version 1.9.1, this rule applies to every patched image whose version is 1.01.NN with odd NN.
 
 ### Stages D and E: sample loss at 100 Hz (D 1.01.05 tested, E 1.01.09)
 
@@ -214,7 +224,7 @@ Phone tests (application 1.8, firmware 1.01.03, 100 Hz, ring worn):
   full 100.
 - The C2 code was also flashed as 1.01.07 (`--as-1.01.07`) to revert from D.
 
-### Stages F and G: lossless acquisition at 100 Hz (G 1.01.13, current)
+### Stages F and G: lossless acquisition at 100 Hz (G 1.01.13)
 
 The causes of the 100 Hz sample loss were identified from a per-tick arrival analysis (`rx_t_s`, `seq`)
 and three probes:
@@ -239,9 +249,9 @@ and three probes:
   C2 and E. Stage C had appeared worse only because of cause 1. With the application correction, a 40 s
   test gave 3974 samples, with 0 missed and 0 left out, and one segment at 99.974 Hz. A 2 min test with
   motion still lost samples to causes 2 and 3.
-- **G (1.01.13, currently on the ring, `stage_c.py --tick100 --keep-queue`):** G extends F with a sender
-  that retains its queue (`ldrh r0,[r5,#2] ; strh r0,[r5]` at 0x82DEA8 are replaced by two `nop`s) and
-  retries until the link is free again.
+- **G (1.01.13, on the ring until Stage H was flashed on 2026-11-27, `stage_c.py --tick100 --keep-queue`):**
+  G extends F with a sender that retains its queue (`ldrh r0,[r5,#2] ; strh r0,[r5]` at 0x82DEA8 are
+  replaced by two `nop`s) and retries until the link is free again.
 - **G test.** Application 1.9 recorded for 4 min at 100 Hz with the ring in motion, while the phone paged
   its watch during the run. The test gave 23977 samples, with **0 missed, one unbroken segment from 1.3 s
   to 241.6 s at 99.791 Hz, and no gap longer than 11 ms**. The 59 samples left out all lie in the first
@@ -250,8 +260,9 @@ and three probes:
   chip produced is in the file, evenly spaced in time.
 
 Limitations: the queue holds 2.5 s of data, so a link blocked for longer still loses data (the
-application then shows a segment break). While streaming, the ring performs no step counting, gesture
-detection or heart-rate logging.
+application then shows a segment break). While streaming, the ring performs no step counting or gesture
+detection. The ring's heart-rate log is paused from Record to Stop only when the application setting
+**Pause heart-rate log while recording** is enabled, which is the default.
 
 ### Stage H: suppression of the slow link and a sender that clears its backlog (1.01.15)
 
@@ -317,8 +328,10 @@ code, two of which agreed on the same call):
 | **1.01.16** | `stage_c.py --tick100 --keep-queue --stage-h` | 0x1C0041 | **stock code, the current recovery image** | `4a4335eff33b12e4a3336ea2d738e9e910b5d7d49cb481a06bd92b5c7f5313fb` |
 
 1.00.95 and 1.00.96 cannot be rebuilt, because `stage_b.py` was modified in place to produce B2. Each
-builder also writes a recovery image (stock code with the next counter), so that the ring can always be
-reverted.
+patch builder (`stage_*.py`) also writes a recovery image (stock code with the next counter), so that the
+ring can always be reverted. The Stage 0 image (1.00.90) written by `package.py` is itself stock code.
+Because `stage_c.py` and `stage_d.py` run `stage_b3.py` first, they also rewrite
+`RT12CR2_1.00.99_stageB3.bin` and `RT12CR2_1.01.00_recovery.bin`.
 
 ## 6. Rebuilding and flashing
 
@@ -329,8 +342,13 @@ copy <path>\RT12CR2_1.00.02_260929.bin .
 python stage_b3.py                       # writes RT12CR2_1.00.99_stageB3.bin and RT12CR2_1.01.00_recovery.bin
 ```
 
-Each builder prints the patched code as disassembly and verifies that no byte outside its patch regions
-has changed. To flash an image, enable USB debugging on the phone and place the ring near the phone:
+Each patch builder (`stage_*.py`) prints the patched code, or a part of it, as disassembly. Every builder
+verifies that no byte outside its patch regions has changed. In `stage_c.py`, this check runs before the
+options `--tick100`, `--keep-queue` and `--stage-h` (Stages E to H) are applied. For these options, the
+builder checks only the original bytes at each additional patch site.
+
+To flash an image, enable USB debugging on the phone, place the ring near the phone, and run the following
+commands from the repository root (the parent directory of `firmware/`):
 
 ```powershell
 .\gradlew assembleDebug                  # the OTA hook is in debug builds only
@@ -344,8 +362,11 @@ ring's hardware string (`RT12CR2_V1.0`), the image size (139148) and the SHA-256
 image, waits for the reboot and reads the firmware string again. If the release build of the application
 is in daily use, it should be reinstalled afterwards.
 
-To return to stock code, flash `RT12CR2_1.01.00_recovery.bin` in the same way. If QRing offers a firmware
-update at any time, accepting it is also expected to restore the stock firmware.
+To return to stock code, flash in the same way a recovery image whose counter exceeds that of the image on
+the ring (Section 1). Each patch builder writes such an image together with its stage image. After the
+Stage B3 example above, this image is `RT12CR2_1.01.00_recovery.bin`. For Stage H (1.01.15), it is
+`RT12CR2_1.01.16_recovery.bin`, which `python stage_c.py --tick100 --keep-queue --stage-h` writes. If QRing
+offers a firmware update at any time, accepting it is also expected to restore the stock firmware.
 
 ## 7. Open issues
 
@@ -354,8 +375,10 @@ update at any time, accepting it is also expected to restore the stock firmware.
   until the ring's firmware next changes the configuration itself (a few seconds when the ring is
   stationary).
 - No PPG or peripheral oxygen saturation (SpO2) values are available while streaming on Stage B images.
-- Stage G with application version 1.9 achieves lossless acquisition at 100 Hz (see above). Two
-  limitations remain: approximately the first 1.3 s after Record (the chip still has the ring's own
-  configuration), and a link blocked for more than 2.5 s.
+- Stage G with application version 1.9 achieved lossless acquisition at 100 Hz with the ring alone (see
+  above). With the Yost IMUs of the Triple Recorder application on the same phone, Stage G still lost
+  samples occasionally. Stage H (1.01.15) addresses the two causes identified for these losses (see
+  Stage H above). Two limitations remain: approximately the first 1.3 s after Record (the chip still has
+  the ring's own configuration), and a link blocked for more than 2.5 s.
 - The patches have not been tested on other COLMI models or on other RT12 firmware versions. The builders
   refuse any file other than RT12CR2 1.00.02.

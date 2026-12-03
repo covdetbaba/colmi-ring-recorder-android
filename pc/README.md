@@ -13,9 +13,11 @@ python colmi_accel.py --scan 90 --timeout 60 --seconds 30 --beep
 ```
 
 First switch off Bluetooth on the phone, because a phone with QRing keeps the ring connected. Place the ring on its
-charger as close to the Bluetooth antenna of the PC as possible. When the script prints "Take it off the charger
-now" (two mid-pitch beeps), lift the ring off the charger and put it on. The stream starts when the ring
-stops reporting "charging" (high-pitched beep) and ends with a low-pitched beep.
+charger as close to the Bluetooth antenna of the PC as possible. If the battery reply reports charging, the script
+prints "Take it off the charger now" (two mid-pitch beeps) and asks for the battery every 2 s. Lift the ring off the
+charger and put it on. The stream starts when the ring stops reporting "charging", or after `--wait-charger`
+seconds (default 60) even if it still reports charging. The stream starts with a high-pitched beep and ends with a
+low-pitched beep. The beeps require `--beep` and use the Windows `winsound` module, so they sound only on Windows.
 
 | Option | Description |
 |---|---|
@@ -25,13 +27,15 @@ stops reporting "charging" (high-pitched beep) and ends with a low-pitched beep.
 | `--hr` | Also take a 30 s heart-rate reading (`69`, not tested) |
 | `--quiet` | Do not print every sample |
 | `--layout int16\|r02`, `--lsb-per-g` | Override the decoding |
-| `--decode <packets.csv>` | Decode a saved packet log again, without Bluetooth |
-| `--scan --tries --timeout --sessions --wait-charger` | Scan time, number of connection attempts, connection timeout, number of reconnections, waiting time for removal from the charger (see `--help`) |
+| `--decode <packets.csv>` | Decode a saved packet log again, without Bluetooth (int16 layout unless `--layout r02` is given) |
+| `--scan --tries --timeout --sessions --wait-charger` | Scan time, number of connection attempts per session, connection timeout, maximum number of connection sessions including the first (a new session is opened only if the link drops before the first accelerometer sample), waiting time for removal from the charger (see `--help`) |
 | `--out-dir` | Output folder (default `recordings/` next to the script) |
 
-Each run writes two files. `colmi_accel_<time>.csv` contains the columns `t_s`, `unix_time_s`, `x_g`, `y_g` and
-`z_g` and the raw counts. Its time stamps are the times at which the PC received each packet.
-`colmi_packets_<time>.csv` contains every notification in hexadecimal form.
+A recording run writes `colmi_packets_<time>.csv`, which contains every notification in hexadecimal form. When
+accelerometer samples arrived, it also writes `colmi_accel_<time>.csv` with the columns `t_s`, `unix_time_s`,
+`x_g`, `y_g` and `z_g` and the raw counts. Its time stamps are the times at which the PC received each packet.
+`--decode` writes only the accelerometer file, next to the packet log that it reads, and only when the log contains
+accelerometer packets.
 
 ## Findings with the stock firmware (2026-11-23 to 2026-11-25)
 

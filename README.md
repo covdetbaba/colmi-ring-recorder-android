@@ -5,7 +5,7 @@ RT12) to comma-separated values (CSV) files. It was developed for the measuremen
 during walking. The repository also contains a firmware study that raises the accelerometer stream of the ring
 from 1 sample per second to a rate selected in the application: 12.5, 25, 50, or 100 Hz.
 
-| Component | Status (2026-11-27) |
+| Component | Status (application: 2026-11-30, ring firmware and measurements: 2026-11-27) |
 |---|---|
 | Android application | Modal Ring 1.9.4, tested on a Samsung Galaxy A26 (Android 16) |
 | Ring firmware | Patched `RT12CR2_1.01.15` on the test ring (Stage H, which extends Stage G: the ring never requests slow connection parameters while streaming, and after a Bluetooth pause its packet sender transmits the queued packets until the backlog is drained). Recovery image with the stock code: `1.01.16` |
@@ -21,19 +21,24 @@ from 1 sample per second to a rate selected in the application: 12.5, 25, 50, or
 
 - The application finds the ring even when the QRing application has paired it with the phone. Android keeps a
   paired ring connected, and the ring then stops advertising, so the application connects to it by its address.
-- When the application is opened, it connects to the ring and keeps the connection between recordings, so that
-  the ring never becomes unreachable over Bluetooth. Record starts the stream immediately. It never waits for
-  the ring to be removed from its charger. If the ring is on the charger, the application reports this and takes
-  no further action.
+- When the application is opened, it connects to every ring that is paired with the phone. A ring that is not
+  paired is found with Scan and connected with Connect. The application keeps the connection between
+  recordings, so that the ring never becomes unreachable over Bluetooth. Record starts the stream immediately.
+  It never waits for the ring to be removed from its charger. If the ring is on the charger, the application
+  reports this and takes no further action.
 - The application restarts a stalled stream and reconnects after a dropped connection. If the ring nevertheless
   becomes unreachable, the application asks the user to touch the ring to its charger.
 - A recording lasts for a set number of seconds of data, or until Stop, and continues with the screen off.
 - The application writes `accel.csv` (acceleration in g, magnitude |a|, roll, pitch, raw counts, sample number,
   buffer slot and arrival time), the optional files `optical.csv` and `packets.csv`, and `info.txt` and
-  `log.txt` to `Documents/Ring_logs/...`.
-- With the patched firmware, every buffered sample arrives and missing samples are counted. With this firmware,
-  samples that the ring marks as disturbed are also excluded, and at Stop the samples receive uniformly spaced
-  time stamps at the rate measured from the data.
+  `log.txt` to `Documents/Ring_logs/...` by default. The folder inside Documents is set in Settings under
+  **Save to**.
+- With the patched firmware, the ring sends every sample of its buffer, and the application counts as missed the
+  samples whose buffer slot numbers are skipped. A loss that leaves no skip in the slot numbers is not counted.
+  With this firmware, samples that the ring marks as disturbed are also excluded, and at Stop the samples of each
+  continuous segment receive uniformly spaced time stamps. The rate of each segment is fitted to the arrival times
+  of its samples. The nominal rate is used instead when the segment spans less than 4 s, contains fewer than 10
+  distinct arrival times, or gives a fitted rate that differs from the nominal rate by more than 3 %.
 
 ## Documentation
 
@@ -41,7 +46,7 @@ from 1 sample per second to a rate selected in the application: 12.5, 25, 50, or
 |---|---|
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Installation, recording, settings, file columns and the characteristics of each sampling rate |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | The Bluetooth protocol of the ring: services, commands, stock and patched packets, rate codes and firmware update frames |
-| [docs/FIRMWARE.md](docs/FIRMWARE.md) | The firmware study: image format, the cause of the 1 Hz stock rate, the accelerometer chip configuration, Stages 0/A/A2/B/B2/B3, results, image hashes, and the rebuild, flashing and reversal procedures |
+| [docs/FIRMWARE.md](docs/FIRMWARE.md) | The firmware study: image format, the cause of the 1 Hz stock rate, the accelerometer chip configuration, Stages 0, A, A2, B, B2, B3, C, C2, D, E, F, G and H, results, image hashes, and the rebuild, flashing and reversal procedures |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Toolchain, build, signing, code map, the sequence of a recording, tests, phone test scripts, version history and future work |
 
 ## Building from source
@@ -64,7 +69,7 @@ the Android debug key. GitHub Actions builds and tests every push
 ```
 app/                      Android app (Kotlin, no third-party libraries beyond the Kotlin standard library and the JetBrains annotations it brings in)
   src/main/java/colmi/recorder/   Protocol, Ble, Hold (held link), RingSession, Core, Settings, UI, OTA
-  src/test/java/colmi/recorder/   JVM tests with a simulated ring
+  src/test/java/colmi/recorder/   JVM tests (simulated ring, recorded packets, re-timing, update frames, notices)
 tools/                    phone_run.py, phone_stress.py, ota_run.py (adb test drivers), plot_rates.py
 firmware/                 patch builders (stage_*.py), Thumb assembler, disassembly helpers
 pc/                       colmi_accel.py: the first PC script (bleak, stock firmware)
@@ -78,8 +83,9 @@ LICENSE, THIRD_PARTY_NOTICES.md, CONTRIBUTORS.md, CONTRIBUTING.md
 Flashing modified firmware can render a ring unusable, and no wired recovery method is known. The patches were
 tested on a single ring. The vendor's firmware file and the images built from it are not included in this
 repository. The patch builders require the user's own copy of the stock file, from which they rebuild every image
-byte for byte ([docs/FIRMWARE.md](docs/FIRMWARE.md)). Each builder also writes a recovery image with the stock
-code.
+byte for byte, except the superseded Stage B image `1.00.95` and its recovery image `1.00.96`
+([docs/FIRMWARE.md](docs/FIRMWARE.md)). Each patch builder (`stage_*.py`) also writes a recovery image with
+the stock code.
 
 ## Disclaimer of affiliation
 

@@ -21,9 +21,10 @@ The original script did not produce usable accelerometer data from this ring
 
 ## Changes
 
-- The decoder selects the data layout from the firmware string. RT12 firmware uses signed 16-bit
-  values at 8192 counts per g. Other rings use 12-bit two's complement values (with the sign error
-  corrected) at 512 counts per g. The `--layout` option overrides this selection.
+- The decoder selects the data layout from the firmware and hardware revision strings. When either string
+  contains `RT12`, it uses signed 16-bit values at 8192 counts per g. Other rings use 12-bit two's
+  complement values (with the sign error corrected) at 512 counts per g. The `--layout` option overrides
+  this selection.
 - New columns give the acceleration in g, the magnitude `acc_mag_g` and the tilt derived from gravity:
   `roll_deg`, `pitch_deg` and `tilt_ok`. The flag `tilt_ok` is 1 when |a| lies within 0.1 g of 1 g,
   which indicates that the tilt estimate can be trusted.
@@ -31,8 +32,9 @@ The original script did not produce usable accelerometer data from this ring
 - The script reads the battery reply. If the ring is charging, the script prints LIFT IT OFF and waits.
 - The script scans for the ring for up to 60 s and makes 8 connection attempts of 60 s each.
 - A watchdog sends the start command again when no accelerometer packet has arrived for 4 s.
-- After a dropped link, the script reconnects up to 3 times and continues until `--duration` seconds of
-  data have been recorded. Each row carries a `session` number.
+- After a dropped link, the script reconnects up to 3 times by default (`--reconnects`) and continues until
+  `--duration` seconds of data have been recorded. Each row of `raw_data/accel_<time>.csv` carries a `session`
+  number. The file `raw_data/ring_data_<time>.csv` has no session column.
 - Rows are flushed to disk as they arrive, so that the data recorded before a crash are preserved.
 - `SET_UNITS_METRICS` is no longer sent, because it changes a ring setting and is not required.
 - `--resample` is disabled by default. Resampling the data, which arrive at about 1 Hz, to 50 Hz only
@@ -44,7 +46,10 @@ The original script did not produce usable accelerometer data from this ring
 - The pandas, matplotlib and requests packages are loaded only when they are needed.
 - New command-line options: `--address --scan --tries --timeout --reconnects --wait-charger --layout
   --lsb-per-g --beep --quiet`.
-- The Edge Impulse upload code is unchanged and still runs only with `--ei_upload`.
+- The Edge Impulse upload runs only when `--ei_upload` is given together with a nonzero `--resample` period
+  and at least two accelerometer samples were recorded. It uploads the resampled file. Because `--resample`
+  is disabled by default, `--ei_upload` alone uploads nothing. Apart from the deferred import of requests,
+  the upload function is unchanged. The metadata field `source` now reads `Colmi ring`.
 
 ## Deliberately unchanged
 
