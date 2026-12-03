@@ -1,4 +1,4 @@
-# Modal Ring user guide (version 1.9.4)
+# Modal Ring user guide (version 1.9.5)
 
 Modal Ring is an application that records the accelerometer of the COLMI Ring 2 on an Android phone
 and saves the data as comma-separated values (CSV) files. With the stock ring firmware, the

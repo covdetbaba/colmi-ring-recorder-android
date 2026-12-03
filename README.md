@@ -5,9 +5,9 @@ RT12) to comma-separated values (CSV) files. It was developed for the measuremen
 during walking. The repository also contains a firmware study that raises the accelerometer stream of the ring
 from 1 sample per second to a rate selected in the application: 12.5, 25, 50, or 100 Hz.
 
-| Component | Status (application: 2026-11-30, ring firmware and measurements: 2026-11-27) |
+| Component | Status (application: 2026-12-02, ring firmware and measurements: 2026-11-27) |
 |---|---|
-| Android application | Modal Ring 1.9.4, tested on a Samsung Galaxy A26 (Android 16) |
+| Android application | Modal Ring 1.9.5. Its recording is unchanged from 1.9.4, which was tested on a Samsung Galaxy A26 (Android 16). |
 | Ring firmware | Patched `RT12CR2_1.01.15` on the test ring (Stage H, which extends Stage G: the ring never requests slow connection parameters while streaming, and after a Bluetooth pause its packet sender transmits the queued packets until the backlog is drained). Recovery image with the stock code: `1.01.16` |
 | Measured sampling rates | 12.505 / 24.992 / 49.987 / 99.907 Hz at the nominal rates of 12.5 / 25 / 50 / 100 Hz, with 0 samples missed |
 | 100 Hz, 4 min, ring in motion | 23977 samples, 0 missed, one continuous segment at 99.79 Hz (Stage G with application 1.9) |
